@@ -1,0 +1,9 @@
+.DS_Store
+.build/
+.swiftpm/
+*.xcodeproj/
+*.xcworkspace/
+*.xcuserstate
+
+# Prebuilt CodexBarCLI engine fetched locally via Scripts/fetch_engine.sh
+Vendor/CodexBarEngine/

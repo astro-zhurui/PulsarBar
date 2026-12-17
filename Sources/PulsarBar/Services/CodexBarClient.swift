@@ -1,0 +1,319 @@
+// Copyright (c) 2026 Rui Zhu. Licensed under the MIT License.
+
+import Foundation
+
+enum SubprocessHelper {
+    struct Output: Sendable {
+        let exitCode: Int32
+        let stdout: Data
+        let stderr: Data
+        let timedOut: Bool
+    }
+
+    static func run(
+        executableURL: URL,
+        arguments: [String],
+        environment: [String: String]? = nil,
+        timeoutSeconds: TimeInterval = 30
+    ) async -> Output {
+        await withCheckedContinuation { continuation in
+            DispatchQueue.global(qos: .utility).async {
+                let process = Process()
+                process.executableURL = executableURL
+                process.arguments = arguments
+                if let environment {
+                    process.environment = environment
+                }
+                let outPipe = Pipe()
+                let errPipe = Pipe()
+                process.standardOutput = outPipe
+                process.standardError = errPipe
+                process.standardInput = FileHandle.nullDevice
+
+                let outBuffer = LockedData()
+                let errBuffer = LockedData()
+                let group = DispatchGroup()
+
+                group.enter()
+                DispatchQueue.global(qos: .utility).async {
+                    let data = outPipe.fileHandleForReading.readDataToEndOfFile()
+                    outBuffer.set(data)
+                    group.leave()
+                }
+
+                group.enter()
+                DispatchQueue.global(qos: .utility).async {
+                    let data = errPipe.fileHandleForReading.readDataToEndOfFile()
+                    errBuffer.set(data)
+                    group.leave()
+                }
+
+                let finishedSemaphore = DispatchSemaphore(value: 0)
+                process.terminationHandler = { _ in
+                    finishedSemaphore.signal()
+                }
+
+                do {
+                    try process.run()
+                } catch {
+                    let msg = Data(error.localizedDescription.utf8)
+                    continuation.resume(returning: Output(exitCode: -1, stdout: Data(), stderr: msg, timedOut: false))
+                    return
+                }
+
+                let waitResult = finishedSemaphore.wait(timeout: .now() + timeoutSeconds)
+                var timedOut = false
+                if waitResult == .timedOut {
+                    timedOut = true
+                    process.terminate()
+                    if finishedSemaphore.wait(timeout: .now() + 1.5) == .timedOut {
+                        kill(process.processIdentifier, SIGKILL)
+                        _ = finishedSemaphore.wait(timeout: .now() + 0.5)
+                    }
+                }
+
+                _ = group.wait(timeout: .now() + 2.0)
+                continuation.resume(
+                    returning: Output(
+                        exitCode: timedOut ? -2 : process.terminationStatus,
+                        stdout: outBuffer.get(),
+                        stderr: errBuffer.get(),
+                        timedOut: timedOut
+                    )
+                )
+            }
+        }
+    }
+}
+
+private final class LockedData: @unchecked Sendable {
+    private let lock = NSLock()
+    private var storage = Data()
+
+    func set(_ data: Data) {
+        lock.lock()
+        storage = data
+        lock.unlock()
+    }
+
+    func get() -> Data {
+        lock.lock()
+        defer { lock.unlock() }
+        return storage
+    }
+}
+
+enum CodexBarClient {
+    static func resolveCLIURL() -> URL? {
+        let fm = FileManager.default
+        let bundled = Bundle.main.bundleURL
+            .appendingPathComponent("Contents/Helpers/CodexBarCLI")
+        if fm.isExecutableFile(atPath: bundled.path) {
+            return bundled
+        }
+
+        let cwdVendored = URL(fileURLWithPath: FileManager.default.currentDirectoryPath)
+            .appendingPathComponent("Vendor/CodexBarEngine/CodexBarCLI")
+        if fm.isExecutableFile(atPath: cwdVendored.path) {
+            return cwdVendored
+        }
+
+        let homebrew = URL(fileURLWithPath: "/opt/homebrew/bin/codexbar")
+        if fm.isExecutableFile(atPath: homebrew.path) {
+            return homebrew
+        }
+        return nil
+    }
+
+    static func buildSubprocessEnvironment() -> [String: String] {
+        var env = ProcessInfo.processInfo.environment
+        let home = FileManager.default.homeDirectoryForCurrentUser.path
+        env["HOME"] = home
+        let extraPaths = [
+            "\(home)/.local/bin",
+            "\(home)/.gemini/antigravity/bin",
+            "\(home)/Library/Application Support/Antigravity/bin",
+            "/opt/homebrew/bin",
+            "/opt/homebrew/sbin",
+            "/usr/local/bin",
+            "/usr/bin",
+            "/bin",
+            "/usr/sbin",
+            "/sbin",
+        ]
+        let existing = (env["PATH"] ?? "").split(separator: ":").map(String.init)
+        var merged: [String] = []
+        for p in extraPaths + existing where !p.isEmpty && !merged.contains(p) {
+            merged.append(p)
+        }
+        env["PATH"] = merged.joined(separator: ":")
+        return env
+    }
+
+    static func fetch(provider: ProviderItemConfig) async -> ProviderUsageSnapshot {
+        let now = Date()
+        guard let cliURL = resolveCLIURL() else {
+            return errorSnapshot(providerId: provider.id, message: "未找到内置 CodexBarCLI 引擎", now: now)
+        }
+
+        var args = ["usage", "--provider", provider.id, "--json"]
+        if let source = provider.source, !source.isEmpty {
+            args += ["--source", source]
+        }
+
+        let result = await SubprocessHelper.run(
+            executableURL: cliURL,
+            arguments: args,
+            environment: buildSubprocessEnvironment(),
+            timeoutSeconds: 35
+        )
+
+        if result.timedOut {
+            return errorSnapshot(providerId: provider.id, message: "查询超时（35s）", now: now)
+        }
+
+        guard let jsonData = extractJSONPayload(from: result.stdout) else {
+            let errText = String(data: result.stderr, encoding: .utf8)?
+                .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            let msg = errText.isEmpty ? "返回数据无效 (exit \(result.exitCode))" : String(errText.prefix(160))
+            return errorSnapshot(providerId: provider.id, message: msg, now: now)
+        }
+
+        do {
+            let decoded = try JSONDecoder().decode([CLIUsageEntry].self, from: jsonData)
+            guard let entry = decoded.first(where: { $0.provider.lowercased() == provider.id.lowercased() }) ?? decoded.first else {
+                return errorSnapshot(providerId: provider.id, message: "未返回 \(provider.id) 数据", now: now)
+            }
+            if let errObj = entry.error, let msg = errObj.message, !msg.isEmpty {
+                return errorSnapshot(providerId: provider.id, message: msg, now: now)
+            }
+            return mapEntry(entry, providerId: provider.id, now: now)
+        } catch {
+            return errorSnapshot(providerId: provider.id, message: "JSON 解析失败：\(error.localizedDescription)", now: now)
+        }
+    }
+
+    private static func extractJSONPayload(from data: Data) -> Data? {
+        guard let str = String(data: data, encoding: .utf8) else { return nil }
+        guard let start = str.firstIndex(of: "["), let end = str.lastIndex(of: "]"), start <= end else {
+            return nil
+        }
+        return String(str[start...end]).data(using: .utf8)
+    }
+
+    private static func mapEntry(_ entry: CLIUsageEntry, providerId: String, now: Date) -> ProviderUsageSnapshot {
+        let u = entry.usage
+        let primaryLabel = entry.rateWindowLabels?.primary ?? "Session"
+        let secondaryLabel = entry.rateWindowLabels?.secondary ?? "Weekly"
+        let updatedAt = parseISO8601(u?.updatedAt) ?? now
+        let plan = u?.loginMethod ?? u?.identity?.loginMethod ?? u?.planObservation?.rawPlan
+
+        let extras: [NamedWindowSnapshot] = (u?.extraRateWindows ?? []).map { raw in
+            NamedWindowSnapshot(
+                id: raw.id,
+                title: raw.title,
+                window: mapWindow(raw.window)
+            )
+        }
+
+        return ProviderUsageSnapshot(
+            providerId: providerId,
+            source: entry.source,
+            plan: plan,
+            primaryLabel: primaryLabel,
+            secondaryLabel: secondaryLabel,
+            primary: u?.primary.map(mapWindow),
+            secondary: u?.secondary.map(mapWindow),
+            tertiary: u?.tertiary.map(mapWindow),
+            extraWindows: extras,
+            updatedAt: updatedAt,
+            error: nil
+        )
+    }
+
+    private static func mapWindow(_ w: CLIRateWindow) -> RateWindowSnapshot {
+        RateWindowSnapshot(
+            usedPercent: w.usedPercent,
+            windowMinutes: w.windowMinutes,
+            resetsAt: parseISO8601(w.resetsAt),
+            resetDescription: w.resetDescription
+        )
+    }
+
+    private static func parseISO8601(_ str: String?) -> Date? {
+        guard let str, !str.isEmpty else { return nil }
+        let f1 = ISO8601DateFormatter()
+        f1.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        if let d = f1.date(from: str) { return d }
+        let f2 = ISO8601DateFormatter()
+        f2.formatOptions = [.withInternetDateTime]
+        return f2.date(from: str)
+    }
+
+    private static func errorSnapshot(providerId: String, message: String, now: Date) -> ProviderUsageSnapshot {
+        ProviderUsageSnapshot(
+            providerId: providerId,
+            source: nil,
+            plan: nil,
+            primaryLabel: "Session",
+            secondaryLabel: "Weekly",
+            primary: nil,
+            secondary: nil,
+            tertiary: nil,
+            extraWindows: [],
+            updatedAt: now,
+            error: message
+        )
+    }
+}
+
+// MARK: - CodexBarCLI JSON Decodable Models
+
+private struct CLIUsageEntry: Decodable {
+    let provider: String
+    let source: String?
+    let usage: CLIUsagePayload?
+    let rateWindowLabels: CLIRateWindowLabels?
+    let error: CLIErrorPayload?
+}
+
+private struct CLIErrorPayload: Decodable {
+    let message: String?
+}
+
+private struct CLIRateWindowLabels: Decodable {
+    let primary: String?
+    let secondary: String?
+}
+
+private struct CLIUsagePayload: Decodable {
+    let primary: CLIRateWindow?
+    let secondary: CLIRateWindow?
+    let tertiary: CLIRateWindow?
+    let extraRateWindows: [CLINamedRateWindow]?
+    let updatedAt: String?
+    let loginMethod: String?
+    let identity: CLIIdentity?
+    let planObservation: CLIPlanObservation?
+}
+
+private struct CLIIdentity: Decodable {
+    let loginMethod: String?
+}
+
+private struct CLIPlanObservation: Decodable {
+    let rawPlan: String?
+}
+
+private struct CLINamedRateWindow: Decodable {
+    let id: String
+    let title: String
+    let window: CLIRateWindow
+}
+
+private struct CLIRateWindow: Decodable {
+    let usedPercent: Double
+    let windowMinutes: Int?
+    let resetsAt: String?
+    let resetDescription: String?
+}

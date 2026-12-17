@@ -1,0 +1,72 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink"
+     width="1024" height="1024" viewBox="0 0 1024 1024">
+  <title>PulsarBar</title>
+  <defs>
+    <path id="tile" d="M392 100H632C729 100 777 100 829 129
+      C858 145 879 166 895 195C924 247 924 295 924 392V632
+      C924 729 924 777 895 829C879 858 858 879 829 895
+      C777 924 729 924 632 924H392C295 924 247 924 195 895
+      C166 879 145 858 129 829C100 777 100 729 100 632V392
+      C100 295 100 247 129 195C145 166 166 145 195 129
+      C247 100 295 100 392 100Z"/>
+    <linearGradient id="porcelain" x2="0" y2="1">
+      <stop offset="0" stop-color="#fffefc"/>
+      <stop offset=".21" stop-color="#fcf9f5"/>
+      <stop offset=".79" stop-color="#f5f1ec"/>
+      <stop offset="1" stop-color="#e7e0d8"/>
+    </linearGradient>
+    <linearGradient id="graphite" x2="0" y2="1">
+      <stop offset="0" stop-color="#333235"/>
+      <stop offset="1" stop-color="#151518"/>
+    </linearGradient>
+    <linearGradient id="orange" x2="0" y2="1">
+      <stop offset="0" stop-color="#ff671f"/>
+      <stop offset="1" stop-color="#ff4606"/>
+    </linearGradient>
+    <linearGradient id="rim" x2="0" y2="1">
+      <stop offset="0" stop-color="#fff" stop-opacity=".6"/>
+      <stop offset=".32" stop-color="#fff" stop-opacity=".07"/>
+      <stop offset=".76" stop-color="#061233" stop-opacity=".03"/>
+      <stop offset="1" stop-color="#0b0611" stop-opacity=".19"/>
+    </linearGradient>
+    <filter id="shadow" x="-30%" y="-30%" width="160%" height="160%" color-interpolation-filters="sRGB">
+      <feGaussianBlur stdDeviation="22"/>
+    </filter>
+    <filter id="relief" x="-30%" y="-30%" width="160%" height="160%" color-interpolation-filters="sRGB">
+      <feGaussianBlur stdDeviation="6"/>
+    </filter>
+    <filter id="soft" color-interpolation-filters="sRGB"><feGaussianBlur stdDeviation="11"/></filter>
+    <filter id="edge" color-interpolation-filters="sRGB"><feGaussianBlur stdDeviation="3.5"/></filter>
+    <clipPath id="interior"><use xlink:href="#tile"/></clipPath>
+
+    <path id="agent" fill-rule="evenodd" d="M256 594Q245 594 245 582V567
+      A267 267 0 0 1 779 567V582Q779 594 768 594Z
+      M377 469.5a30 30 0 0 1 60 0v55a30 30 0 0 1 -60 0Z
+      M587 469.5a30 30 0 0 1 60 0v55a30 30 0 0 1 -60 0Z"/>
+    <rect id="bar" x="216" y="632" width="466" height="84" rx="42"/>
+    <circle id="status" cx="766" cy="674" r="42"/>
+    <g id="silhouette">
+      <use xlink:href="#agent"/>
+      <use xlink:href="#bar"/>
+      <use xlink:href="#status"/>
+    </g>
+  </defs>
+
+  <use xlink:href="#tile" fill="#10131c" opacity=".14" filter="url(#shadow)"
+       transform="translate(512 544) scale(.965) translate(-512 -512)"/>
+  <use xlink:href="#tile" fill="#1a1a2a" opacity=".13" filter="url(#relief)"
+       transform="translate(512 531) scale(.975) translate(-512 -512)"/>
+  <use xlink:href="#tile" fill="url(#porcelain)"/>
+  <g clip-path="url(#interior)" fill="none" stroke="url(#rim)">
+    <use xlink:href="#tile" stroke-width="34" filter="url(#soft)" opacity=".8"/>
+    <use xlink:href="#tile" stroke-width="7" filter="url(#edge)" opacity=".7"
+         transform="translate(512 512) scale(.985) translate(-512 -512)"/>
+  </g>
+  <use xlink:href="#tile" fill="none" stroke="#634738" stroke-width="2" opacity=".1"/>
+
+  <use xlink:href="#silhouette" fill="#000318" opacity=".12" transform="translate(0 5)" filter="url(#relief)"/>
+  <use xlink:href="#silhouette" fill="#fff" opacity=".6" transform="translate(0 -1.6)"/>
+  <use xlink:href="#agent" fill="url(#graphite)"/>
+  <use xlink:href="#bar" fill="url(#orange)"/>
+  <use xlink:href="#status" fill="url(#graphite)"/>
+</svg>

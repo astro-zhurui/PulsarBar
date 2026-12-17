@@ -1,0 +1,1588 @@
+// Copyright (c) 2026 Rui Zhu. Licensed under the MIT License.
+
+import AppKit
+import SwiftUI
+
+struct PopoverView: View {
+    @ObservedObject var store: AppStore
+    let onOpenSettings: () -> Void
+
+    private var needsScrolling: Bool {
+        let enabledServers = store.config.servers.filter(\.enabled)
+        let remoteVPNCards = enabledServers.filter { !($0.mihomoRoot ?? "").isEmpty }.count
+        let systemCards = store.config.usesSeparateSystemMenuBar
+            ? 0
+            : ((store.config.localSystem.enabled ? 1 : 0) + enabledServers.count)
+        let totalCards =
+            store.config.providers.filter(\.enabled).count +
+            (store.config.vpn.enabled ? 1 : 0) +
+            remoteVPNCards +
+            systemCards
+        return totalCards > 8
+    }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            headerBar
+            Divider()
+
+            if needsScrolling {
+                ScrollView {
+                    cardsStack
+                }
+                .frame(maxHeight: 680)
+            } else {
+                cardsStack
+            }
+
+            Divider()
+            footerBar
+        }
+        .frame(width: 356)
+        .fixedSize(horizontal: true, vertical: !needsScrolling)
+    }
+
+    private var cardsStack: some View {
+        VStack(spacing: 8) {
+            if let err = store.configError {
+                errorBanner(err)
+            }
+
+            ForEach(store.config.providers.filter(\.enabled)) { provider in
+                ProviderCardView(
+                    provider: provider,
+                    snapshot: store.providerSnapshots[provider.id],
+                    config: store.config,
+                    now: store.now
+                )
+            }
+
+            if store.config.vpn.enabled {
+                VPNCardView(
+                    status: store.vpnStatus,
+                    isRestarting: store.isRestartingLocalVPN,
+                    actionError: store.localVPNActionError,
+                    onRestart: { store.restartLocalVPN() },
+                    onOpenTerminal: { store.openVPNInTerminal() }
+                )
+            }
+
+            ForEach(store.config.servers.filter { $0.enabled && !($0.mihomoRoot ?? "").isEmpty }) { server in
+                RemoteVPNCardView(
+                    server: server,
+                    serverStatus: store.serverSnapshots[server.id],
+                    isRestarting: store.restartingServerVPNIds.contains(server.id),
+                    actionError: store.remoteVPNActionErrors[server.id],
+                    onRestart: { store.restartRemoteVPN(server: server) },
+                    onOpenTerminal: { store.openRemoteVPNInTerminal(host: server.sshHost) }
+                )
+            }
+
+            if !store.config.usesSeparateSystemMenuBar {
+                if store.config.localSystem.enabled {
+                    LocalMacCardView(
+                        snapshot: store.localSystemSnapshot,
+                        onOpenActivityMonitor: { store.openActivityMonitor() }
+                    )
+                }
+
+                ForEach(store.config.servers.filter(\.enabled)) { server in
+                    ServerCardView(
+                        server: server,
+                        status: store.serverSnapshots[server.id],
+                        isLiveStreaming: store.liveStreamingServerIds.contains(server.id),
+                        onOpenSSH: { store.openSSHInTerminal(host: server.sshHost) }
+                    )
+                }
+            }
+        }
+        .padding(10)
+    }
+
+    private var headerBar: some View {
+        HStack(spacing: 7) {
+            Image(nsImage: NSApp.applicationIconImage)
+                .resizable()
+                .interpolation(.high)
+                .frame(width: 18, height: 18)
+            Text(store.config.usesSeparateSystemMenuBar ? "PulsarBar · 用量" : "PulsarBar")
+                .font(.system(size: 13, weight: .semibold))
+
+            Spacer()
+
+            Menu {
+                ForEach(CompactStyle.allCases, id: \.self) { style in
+                    Button {
+                        store.setCompactStyle(style)
+                    } label: {
+                        HStack {
+                            Text(style.displayName)
+                            if store.config.displayMode == .merged && store.config.compactStyle == style {
+                                Image(systemName: "checkmark")
+                            }
+                        }
+                    }
+                }
+                Divider()
+                Button {
+                    store.setSeparateMode()
+                } label: {
+                    HStack {
+                        Text("独立图标模式")
+                        if store.config.displayMode == .separate {
+                            Image(systemName: "checkmark")
+                        }
+                    }
+                }
+            } label: {
+                Text(store.config.displayMode == .merged ? store.config.compactStyle.shortLabel : "独立图标")
+                    .font(.system(size: 11, weight: .medium))
+                    .padding(.horizontal, 7)
+                    .padding(.vertical, 2)
+                    .background(Color.secondary.opacity(0.15))
+                    .clipShape(Capsule())
+            }
+            .menuStyle(.borderlessButton)
+            .fixedSize()
+            .help("一键切换菜单栏视觉样式")
+
+            Button(action: { store.refreshAll() }) {
+                if store.isRefreshingProviders || store.isRefreshingVPN || store.isRefreshingServers {
+                    ProgressView()
+                        .controlSize(.small)
+                        .frame(width: 14, height: 14)
+                } else {
+                    Image(systemName: "arrow.clockwise")
+                        .font(.system(size: 12, weight: .medium))
+                }
+            }
+            .buttonStyle(.plain)
+            .help("立即刷新全部状态")
+
+            Button(action: onOpenSettings) {
+                Image(systemName: "gearshape")
+                    .font(.system(size: 12, weight: .medium))
+            }
+            .buttonStyle(.plain)
+            .help("打开偏好设置")
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 9)
+    }
+
+    private var footerBar: some View {
+        HStack(spacing: 10) {
+            Button("config.json") {
+                store.openConfigInEditor()
+            }
+            .buttonStyle(.plain)
+            .font(.system(size: 11))
+            .foregroundStyle(.secondary)
+
+            Text("·")
+                .foregroundStyle(.tertiary)
+
+            Button("设置") {
+                onOpenSettings()
+            }
+            .buttonStyle(.plain)
+            .font(.system(size: 11))
+            .foregroundStyle(.secondary)
+
+            Spacer()
+
+            Button("退出") {
+                NSApp.terminate(nil)
+            }
+            .buttonStyle(.plain)
+            .font(.system(size: 11))
+            .foregroundStyle(.secondary)
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 7)
+    }
+
+    private func errorBanner(_ message: String) -> some View {
+        HStack(alignment: .top, spacing: 6) {
+            Image(systemName: "exclamationmark.triangle.fill")
+                .foregroundStyle(.orange)
+                .font(.system(size: 11))
+            Text(message)
+                .font(.system(size: 11))
+                .foregroundStyle(.primary)
+                .lineLimit(3)
+            Spacer()
+            Button("修复") { store.openConfigInEditor() }
+                .font(.system(size: 11))
+        }
+        .padding(8)
+        .background(Color.orange.opacity(0.12))
+        .clipShape(RoundedRectangle(cornerRadius: 8))
+    }
+}
+
+// MARK: - Dedicated System & Server Popover
+
+struct SystemPopoverView: View {
+    @ObservedObject var store: AppStore
+    let onOpenSettings: () -> Void
+
+    private var needsScrolling: Bool {
+        let count = (store.config.localSystem.enabled ? 1 : 0) + store.config.servers.filter(\.enabled).count
+        return count > 5
+    }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            headerBar
+            Divider()
+
+            if needsScrolling {
+                ScrollView {
+                    cardsStack
+                }
+                .frame(maxHeight: 680)
+            } else {
+                cardsStack
+            }
+
+            Divider()
+            footerBar
+        }
+        .frame(width: 356)
+        .fixedSize(horizontal: true, vertical: !needsScrolling)
+    }
+
+    private var cardsStack: some View {
+        VStack(spacing: 8) {
+            if store.config.localSystem.enabled {
+                LocalMacCardView(
+                    snapshot: store.localSystemSnapshot,
+                    onOpenActivityMonitor: { store.openActivityMonitor() }
+                )
+            }
+
+            ForEach(store.config.servers.filter(\.enabled)) { server in
+                ServerCardView(
+                    server: server,
+                    status: store.serverSnapshots[server.id],
+                    isLiveStreaming: store.liveStreamingServerIds.contains(server.id),
+                    onOpenSSH: { store.openSSHInTerminal(host: server.sshHost) }
+                )
+            }
+
+            if !store.config.localSystem.enabled && store.config.servers.filter(\.enabled).isEmpty {
+                Text("尚未启用本机或服务器监控，可在偏好设置中开启。")
+                    .font(.system(size: 11))
+                    .foregroundStyle(.secondary)
+                    .padding(.vertical, 12)
+            }
+        }
+        .padding(10)
+    }
+
+    private var headerBar: some View {
+        HStack(spacing: 7) {
+            Image(nsImage: NSApp.applicationIconImage)
+                .resizable()
+                .interpolation(.high)
+                .frame(width: 18, height: 18)
+            Text("PulsarBar · 系统")
+                .font(.system(size: 13, weight: .semibold))
+
+            if store.isSystemPopoverVisible {
+                Text("1s")
+                    .font(.system(size: 9.5, weight: .semibold, design: .monospaced))
+                    .padding(.horizontal, 5)
+                    .padding(.vertical, 1)
+                    .background(Color.cyan.opacity(0.16))
+                    .foregroundStyle(.cyan)
+                    .clipShape(Capsule())
+                    .help("面板展开中：本机与服务器每秒实时刷新")
+            }
+
+            Spacer()
+
+            Menu {
+                ForEach(SystemMenuBarStyle.allCases, id: \.self) { style in
+                    Button {
+                        store.setSystemMenuBarStyle(style)
+                    } label: {
+                        HStack {
+                            Text(style.displayName)
+                            if store.config.localSystem.menuBarStyle == style {
+                                Image(systemName: "checkmark")
+                            }
+                        }
+                    }
+                }
+            } label: {
+                Text(store.config.localSystem.menuBarStyle.shortLabel)
+                    .font(.system(size: 11, weight: .medium))
+                    .padding(.horizontal, 7)
+                    .padding(.vertical, 2)
+                    .background(Color.primary.opacity(0.10))
+                    .clipShape(Capsule())
+            }
+            .menuStyle(.borderlessButton)
+            .fixedSize()
+            .help("一键切换系统监控菜单栏显示样式")
+
+            Button(action: { store.refreshSystemAll() }) {
+                if store.isRefreshingServers {
+                    ProgressView()
+                        .controlSize(.small)
+                        .frame(width: 14, height: 14)
+                } else {
+                    Image(systemName: "arrow.clockwise")
+                        .font(.system(size: 12, weight: .medium))
+                }
+            }
+            .buttonStyle(.plain)
+            .help("立即刷新本机与服务器状态")
+
+            Button(action: onOpenSettings) {
+                Image(systemName: "gearshape")
+                    .font(.system(size: 12, weight: .medium))
+            }
+            .buttonStyle(.plain)
+            .help("打开偏好设置")
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 9)
+    }
+
+    private var footerBar: some View {
+        HStack(spacing: 10) {
+            Button("活动监视器") {
+                store.openActivityMonitor()
+            }
+            .buttonStyle(.plain)
+            .font(.system(size: 11))
+            .foregroundStyle(.secondary)
+
+            Text("·")
+                .foregroundStyle(.tertiary)
+
+            Button("config.json") {
+                store.openConfigInEditor()
+            }
+            .buttonStyle(.plain)
+            .font(.system(size: 11))
+            .foregroundStyle(.secondary)
+
+            Text("·")
+                .foregroundStyle(.tertiary)
+
+            Button("设置") {
+                onOpenSettings()
+            }
+            .buttonStyle(.plain)
+            .font(.system(size: 11))
+            .foregroundStyle(.secondary)
+
+            Spacer()
+
+            Button("退出") {
+                NSApp.terminate(nil)
+            }
+            .buttonStyle(.plain)
+            .font(.system(size: 11))
+            .foregroundStyle(.secondary)
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 7)
+    }
+}
+
+// MARK: - Local Mac Card (htop CPU/Mem + Dual Sparkline Network & Disk I/O Tiles)
+
+private struct LocalMacCardView: View {
+    let snapshot: LocalSystemSnapshot?
+    let onOpenActivityMonitor: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 5) {
+                Circle()
+                    .fill(Color.green)
+                    .frame(width: 8, height: 8)
+                    .help("本机原生采集：面板打开每秒刷新，关闭按设定间隔更新菜单栏")
+                Text("Mac")
+                    .font(.system(size: 12.5, weight: .semibold))
+                    .lineLimit(1)
+                if let snap = snapshot {
+                    Text("\(snap.chipName) · \(snap.cores) 核 · \(snap.memTotalGBText)G")
+                        .font(.system(size: 10))
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                        .truncationMode(.tail)
+                }
+                Spacer(minLength: 4)
+                Button("监视器", action: onOpenActivityMonitor)
+                    .font(.system(size: 10.5))
+                    .buttonStyle(.bordered)
+                    .controlSize(.mini)
+                    .fixedSize(horizontal: true, vertical: false)
+                    .help("打开 macOS 活动监视器")
+            }
+
+            if let snap = snapshot {
+                VStack(alignment: .leading, spacing: 5) {
+                    cpuRow(snap: snap)
+                    memRow(snap: snap)
+                }
+
+                HStack(spacing: 6) {
+                    telemetryTile(
+                        title: "实时网络",
+                        badge: snap.netInterfaceName,
+                        primaryHistory: snap.netDownHistory,
+                        secondaryHistory: snap.netUpHistory,
+                        primaryColor: .cyan,
+                        secondaryColor: .purple,
+                        minScale: 64 * 1024,
+                        row1Symbol: "↓",
+                        row1Value: ByteRateFormatter.popoverFull(snap.netDownBytesPerSec),
+                        row1Active: snap.netDownBytesPerSec >= 10_000,
+                        row1Color: .cyan,
+                        row2Symbol: "↑",
+                        row2Value: ByteRateFormatter.popoverFull(snap.netUpBytesPerSec),
+                        row2Active: snap.netUpBytesPerSec >= 10_000,
+                        row2Color: .purple
+                    )
+                    .help("物理网卡 \(snap.netInterfaceName) 实时吞吐（已排除 utun/lo 防 VPN 重复计数）\n下行：\(ByteRateFormatter.popoverFull(snap.netDownBytesPerSec))\n上行：\(ByteRateFormatter.popoverFull(snap.netUpBytesPerSec))")
+
+                    telemetryTile(
+                        title: "磁盘读写",
+                        badge: "NVMe",
+                        primaryHistory: snap.diskWriteHistory,
+                        secondaryHistory: snap.diskReadHistory,
+                        primaryColor: .orange,
+                        secondaryColor: .blue,
+                        minScale: 256 * 1024,
+                        row1Symbol: "R",
+                        row1Value: ByteRateFormatter.popoverFull(snap.diskReadBytesPerSec),
+                        row1Active: snap.diskReadBytesPerSec >= 50_000,
+                        row1Color: .blue,
+                        row2Symbol: "W",
+                        row2Value: ByteRateFormatter.popoverFull(snap.diskWriteBytesPerSec),
+                        row2Active: snap.diskWriteBytesPerSec >= 50_000,
+                        row2Color: .orange
+                    )
+                    .help("块存储设备实时读写吞吐（IOKit）\n读取：\(ByteRateFormatter.popoverFull(snap.diskReadBytesPerSec))\n写入：\(ByteRateFormatter.popoverFull(snap.diskWriteBytesPerSec))")
+                }
+
+                Divider()
+                    .opacity(0.45)
+
+                HStack(spacing: 8) {
+                    if let diskPct = snap.diskUsedPercent, let avail = snap.diskAvail {
+                        Text("磁盘 \(diskPct)%（余 \(avail)）")
+                            .font(.system(size: 10).monospacedDigit())
+                            .foregroundStyle(diskPct >= 90 ? Color.orange : Color.secondary)
+                    }
+                    Spacer()
+                    HStack(spacing: 4) {
+                        Text("Swap")
+                            .foregroundStyle(.secondary)
+                        Text(snap.swapUsedGBText)
+                            .fontWeight(.semibold)
+                            .foregroundStyle(swapColor(snap: snap))
+                        if snap.memoryPressure != .normal {
+                            Text("· \(snap.memoryPressure.localizedLabel)")
+                                .foregroundStyle(snap.memoryPressure == .critical ? Color.red : Color.orange)
+                        }
+                    }
+                    .font(.system(size: 10).monospacedDigit())
+                    .help(memTooltip(snap: snap))
+                }
+            } else {
+                HStack(spacing: 6) {
+                    ProgressView().controlSize(.small)
+                    Text("正在采集本机状态…")
+                        .font(.system(size: 11))
+                        .foregroundStyle(.secondary)
+                }
+            }
+        }
+        .padding(9)
+        .background(Color(nsColor: .controlBackgroundColor).opacity(0.75))
+        .overlay(
+            RoundedRectangle(cornerRadius: 10)
+                .strokeBorder(Color.primary.opacity(0.08), lineWidth: 1)
+        )
+        .clipShape(RoundedRectangle(cornerRadius: 10))
+    }
+
+    @ViewBuilder
+    private func cpuRow(snap: LocalSystemSnapshot) -> some View {
+        let total = snap.cpuTotalPercent
+        let primaryColor = meterColor(percent: total, base: .green)
+        let segments: [HtopBarSegment] = [
+            HtopBarSegment(percent: snap.cpuUserPercent, color: primaryColor, minOneTick: total > 0),
+            HtopBarSegment(percent: snap.cpuSysPercent, color: .red, minOneTick: false),
+        ]
+        let pctText = total < 10 ? String(format: "%.1f%%", total) : "\(Int(total.rounded()))%"
+        let loadSuffix = snap.load1.map { String(format: " · %.1f", $0) } ?? ""
+
+        HStack(spacing: 6) {
+            Text("CPU")
+                .font(.system(size: 10.5, weight: .semibold, design: .monospaced))
+                .foregroundStyle(.secondary)
+                .frame(width: 26, alignment: .leading)
+
+            HtopSegmentedBar(segments: segments)
+
+            HStack(spacing: 0) {
+                Text(pctText)
+                    .fontWeight(.semibold)
+                    .foregroundStyle(primaryColor)
+                if !loadSuffix.isEmpty {
+                    Text(loadSuffix)
+                        .foregroundStyle(.secondary)
+                }
+            }
+            .font(.system(size: 10.5, design: .monospaced).monospacedDigit())
+            .lineLimit(1)
+            .frame(width: 98, alignment: .trailing)
+        }
+        .help(cpuTooltip(snap: snap))
+    }
+
+    @ViewBuilder
+    private func memRow(snap: LocalSystemSnapshot) -> some View {
+        let pct = Double(snap.memPercent)
+        let primaryColor: Color = {
+            if snap.memoryPressure == .critical || pct >= 88 { return .red }
+            if snap.memoryPressure == .warning || pct >= 70 { return .orange }
+            return .green
+        }()
+
+        HStack(spacing: 6) {
+            Text("Mem")
+                .font(.system(size: 10.5, weight: .semibold, design: .monospaced))
+                .foregroundStyle(.secondary)
+                .frame(width: 26, alignment: .leading)
+
+            HtopSegmentedBar(
+                segments: [
+                    HtopBarSegment(percent: pct, color: primaryColor, minOneTick: pct > 0),
+                ]
+            )
+
+            HStack(spacing: 5) {
+                Text("\(snap.memPercent)%")
+                    .fontWeight(.semibold)
+                    .foregroundStyle(primaryColor)
+                Text("\(LocalSystemSnapshot.formatGBShort(snap.memUsedBytes))/\(snap.memTotalGBText)G")
+                    .foregroundStyle(.secondary)
+            }
+            .font(.system(size: 10.5, design: .monospaced).monospacedDigit())
+            .lineLimit(1)
+            .frame(width: 98, alignment: .trailing)
+        }
+        .help(memTooltip(snap: snap))
+    }
+
+    @ViewBuilder
+    private func telemetryTile(
+        title: String,
+        badge: String,
+        primaryHistory: [Double],
+        secondaryHistory: [Double],
+        primaryColor: Color,
+        secondaryColor: Color,
+        minScale: Double,
+        row1Symbol: String,
+        row1Value: String,
+        row1Active: Bool,
+        row1Color: Color,
+        row2Symbol: String,
+        row2Value: String,
+        row2Active: Bool,
+        row2Color: Color
+    ) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(spacing: 4) {
+                Text(title)
+                    .font(.system(size: 10, weight: .medium))
+                    .foregroundStyle(.secondary)
+                Spacer()
+                Text(badge)
+                    .font(.system(size: 9.5, design: .monospaced))
+                    .foregroundStyle(.tertiary)
+                    .lineLimit(1)
+            }
+
+            DualSparklineView(
+                primary: primaryHistory,
+                secondary: secondaryHistory,
+                primaryColor: primaryColor,
+                secondaryColor: secondaryColor,
+                minScale: minScale
+            )
+
+            VStack(spacing: 1.5) {
+                HStack(spacing: 4) {
+                    Text(row1Symbol)
+                        .font(.system(size: 10, weight: .semibold, design: .monospaced))
+                        .foregroundStyle(row1Active ? row1Color : .secondary)
+                    Spacer()
+                    Text(row1Value)
+                        .font(.system(size: 10, weight: row1Active ? .semibold : .regular, design: .monospaced).monospacedDigit())
+                        .foregroundStyle(row1Active ? .primary : .secondary)
+                        .lineLimit(1)
+                }
+                HStack(spacing: 4) {
+                    Text(row2Symbol)
+                        .font(.system(size: 10, weight: .semibold, design: .monospaced))
+                        .foregroundStyle(row2Active ? row2Color : .secondary)
+                    Spacer()
+                    Text(row2Value)
+                        .font(.system(size: 10, weight: row2Active ? .semibold : .regular, design: .monospaced).monospacedDigit())
+                        .foregroundStyle(row2Active ? .primary : .secondary)
+                        .lineLimit(1)
+                }
+            }
+        }
+        .padding(.horizontal, 7)
+        .padding(.vertical, 6)
+        .frame(maxWidth: .infinity)
+        .background(Color.primary.opacity(0.045))
+        .overlay(
+            RoundedRectangle(cornerRadius: 7)
+                .strokeBorder(Color.primary.opacity(0.08), lineWidth: 0.75)
+        )
+        .clipShape(RoundedRectangle(cornerRadius: 7))
+    }
+
+    private func meterColor(percent: Double, base: Color) -> Color {
+        if percent >= 88 { return .red }
+        if percent >= 70 { return .orange }
+        return base
+    }
+
+    private func swapColor(snap: LocalSystemSnapshot) -> Color {
+        if snap.memoryPressure == .critical { return .red }
+        if snap.memoryPressure == .warning || snap.swapUsedBytes >= 2 * 1_073_741_824 { return .orange }
+        return .primary
+    }
+
+    private func cpuTooltip(snap: LocalSystemSnapshot) -> String {
+        var parts = [
+            String(format: "用户态 %.1f%% · 内核态 %.1f%%", snap.cpuUserPercent, snap.cpuSysPercent),
+        ]
+        if let l1 = snap.load1, let l5 = snap.load5, let l15 = snap.load15 {
+            parts.append(String(format: "负载 %.2f / %.2f / %.2f", l1, l5, l15))
+        }
+        return parts.joined(separator: "\n")
+    }
+
+    private func memTooltip(snap: LocalSystemSnapshot) -> String {
+        let used = LocalSystemSnapshot.formatGB(snap.memUsedBytes)
+        let app = LocalSystemSnapshot.formatGB(snap.memAppBytes)
+        let wired = LocalSystemSnapshot.formatGB(snap.memWiredBytes)
+        let comp = LocalSystemSnapshot.formatGB(snap.memCompressedBytes)
+        return "已用内存：\(used) / \(snap.memTotalGBText) GB（\(snap.memPercent)%）\nApp \(app)G · 联动 \(wired)G · 压缩 \(comp)G\nSwap \(snap.swapUsedGBText) · 内存压力：\(snap.memoryPressure.localizedLabel)"
+    }
+}
+
+private struct DualSparklineView: View {
+    let primary: [Double]
+    let secondary: [Double]
+    let primaryColor: Color
+    let secondaryColor: Color
+    let minScale: Double
+
+    var body: some View {
+        Canvas { context, size in
+            let w = size.width
+            let h = size.height
+            guard w > 4, h > 4 else { return }
+
+            // Subtle midline reference
+            var midLine = Path()
+            midLine.move(to: CGPoint(x: 0, y: h * 0.5))
+            midLine.addLine(to: CGPoint(x: w, y: h * 0.5))
+            context.stroke(
+                midLine,
+                with: .color(Color.primary.opacity(0.08)),
+                style: StrokeStyle(lineWidth: 0.75, dash: [2, 2])
+            )
+
+            let peak = max(primary.max() ?? 0, secondary.max() ?? 0, minScale)
+            let count = max(primary.count, secondary.count)
+            guard count >= 2 else {
+                var base = Path()
+                base.move(to: CGPoint(x: 0, y: h - 1.5))
+                base.addLine(to: CGPoint(x: w, y: h - 1.5))
+                context.stroke(base, with: .color(primaryColor.opacity(0.45)), lineWidth: 1.2)
+                return
+            }
+
+            func points(for values: [Double]) -> [CGPoint] {
+                let n = values.count
+                guard n >= 2 else { return [] }
+                let topPad: CGFloat = 2.5
+                let bottomPad: CGFloat = 1.5
+                let usableH = max(1, h - topPad - bottomPad)
+                return values.enumerated().map { idx, val in
+                    let x = w * CGFloat(idx) / CGFloat(n - 1)
+                    let norm = max(0, min(1, val / peak))
+                    let y = (h - bottomPad) - CGFloat(norm) * usableH
+                    return CGPoint(x: x, y: y)
+                }
+            }
+
+            let pPts = points(for: primary)
+            if pPts.count >= 2 {
+                var area = Path()
+                area.move(to: CGPoint(x: pPts.first!.x, y: h))
+                for pt in pPts { area.addLine(to: pt) }
+                area.addLine(to: CGPoint(x: pPts.last!.x, y: h))
+                area.closeSubpath()
+                context.fill(area, with: .color(primaryColor.opacity(0.16)))
+            }
+
+            let sPts = points(for: secondary)
+            if sPts.count >= 2 {
+                var sPath = Path()
+                sPath.move(to: sPts[0])
+                for pt in sPts.dropFirst() { sPath.addLine(to: pt) }
+                context.stroke(
+                    sPath,
+                    with: .color(secondaryColor.opacity(0.85)),
+                    style: StrokeStyle(lineWidth: 1.15, lineCap: .round, lineJoin: .round)
+                )
+            }
+
+            if pPts.count >= 2 {
+                var pPath = Path()
+                pPath.move(to: pPts[0])
+                for pt in pPts.dropFirst() { pPath.addLine(to: pt) }
+                context.stroke(
+                    pPath,
+                    with: .color(primaryColor),
+                    style: StrokeStyle(lineWidth: 1.5, lineCap: .round, lineJoin: .round)
+                )
+            }
+        }
+        .frame(height: 28)
+    }
+}
+
+// MARK: - Provider Card
+
+private struct ProviderCardView: View {
+    let provider: ProviderItemConfig
+    let snapshot: ProviderUsageSnapshot?
+    let config: PulsarBarConfig
+    let now: Date
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 6) {
+                Image(nsImage: IconLoader.menuBarIcon(named: provider.icon, height: 13))
+                    .frame(width: 17, height: 17)
+                Text(provider.name)
+                    .font(.system(size: 12.5, weight: .semibold))
+                if let plan = snapshot?.plan, !plan.isEmpty {
+                    Text(plan.capitalized)
+                        .font(.system(size: 10, weight: .medium))
+                        .padding(.horizontal, 5)
+                        .padding(.vertical, 1)
+                        .background(Color.accentColor.opacity(0.14))
+                        .foregroundStyle(Color.accentColor)
+                        .clipShape(Capsule())
+                }
+                Spacer()
+                if let updated = snapshot?.updatedAt {
+                    Text(relativeTime(from: updated, now: now))
+                        .font(.system(size: 10))
+                        .foregroundStyle(.tertiary)
+                }
+            }
+
+            if let snapshot, snapshot.hasData {
+                let rows = buildQuotaRows(snapshot: snapshot)
+                VStack(spacing: 5.5) {
+                    ForEach(rows) { row in
+                        QuotaBarRow(
+                            title: row.title,
+                            window: row.window,
+                            config: config,
+                            now: now
+                        )
+                    }
+                }
+                if let err = snapshot.error {
+                    Text("上次刷新异常：\(err)")
+                        .font(.system(size: 10))
+                        .foregroundStyle(.orange)
+                        .lineLimit(2)
+                }
+            } else if let err = snapshot?.error {
+                Text(err)
+                    .font(.system(size: 11))
+                    .foregroundStyle(.red)
+                    .lineLimit(3)
+            } else {
+                HStack(spacing: 6) {
+                    ProgressView().controlSize(.small)
+                    Text("正在查询额度…")
+                        .font(.system(size: 11))
+                        .foregroundStyle(.secondary)
+                }
+            }
+        }
+        .padding(9)
+        .background(Color(nsColor: .controlBackgroundColor).opacity(0.75))
+        .overlay(
+            RoundedRectangle(cornerRadius: 10)
+                .strokeBorder(Color.primary.opacity(0.08), lineWidth: 1)
+        )
+        .clipShape(RoundedRectangle(cornerRadius: 10))
+    }
+
+    private struct QuotaRow: Identifiable {
+        let id: String
+        let title: String
+        let window: RateWindowSnapshot
+    }
+
+    private func buildQuotaRows(snapshot: ProviderUsageSnapshot) -> [QuotaRow] {
+        if !snapshot.extraWindows.isEmpty {
+            return snapshot.extraWindows.map { item in
+                QuotaRow(id: item.id, title: localizeWindowTitle(item.title), window: item.window)
+            }
+        }
+        var rows: [QuotaRow] = []
+        if let p = snapshot.primary {
+            let label = p.windowMinutes == 300 ? "5 小时会话" : localizeWindowTitle(snapshot.primaryLabel)
+            rows.append(QuotaRow(id: "primary", title: label, window: p))
+        }
+        if let s = snapshot.secondary {
+            let label = s.windowMinutes == 10080 ? "每周额度" : localizeWindowTitle(snapshot.secondaryLabel)
+            rows.append(QuotaRow(id: "secondary", title: label, window: s))
+        }
+        if let t = snapshot.tertiary {
+            rows.append(QuotaRow(id: "tertiary", title: "附加额度", window: t))
+        }
+        return rows
+    }
+
+    private func localizeWindowTitle(_ raw: String) -> String {
+        switch raw {
+        case "Gemini 5-hour": return "Gemini 5 小时"
+        case "Gemini weekly": return "Gemini 每周"
+        case "Claude/GPT 5-hour": return "Claude 5 小时"
+        case "Claude/GPT weekly": return "Claude 每周"
+        case "Session": return "会话额度"
+        case "Weekly": return "每周额度"
+        default: return raw
+        }
+    }
+}
+
+private struct QuotaBarRow: View {
+    let title: String
+    let window: RateWindowSnapshot
+    let config: PulsarBarConfig
+    let now: Date
+
+    var body: some View {
+        let displayed = window.displayPercent(showUsed: config.showUsedPercent)
+        let rem = window.remainingPercent
+        let countdown = TemplateEngine.formatCountdown(to: window.resetsAt, now: now)
+        let barColor = colorForRemaining(rem)
+
+        VStack(alignment: .leading, spacing: 3) {
+            HStack(spacing: 4) {
+                Text(title)
+                    .font(.system(size: 11, weight: .medium))
+                    .foregroundStyle(.primary)
+                Spacer()
+                if !countdown.isEmpty {
+                    Text("\(countdown) 重置")
+                        .font(.system(size: 10).monospacedDigit())
+                        .foregroundStyle(.secondary)
+                }
+                Text("\(Int(displayed.rounded()))%\(config.showUsedPercent ? " 已用" : "")")
+                    .font(.system(size: 11, weight: .semibold).monospacedDigit())
+                    .foregroundStyle(barColor)
+                    .frame(minWidth: 34, alignment: .trailing)
+            }
+
+            GeometryReader { geo in
+                ZStack(alignment: .leading) {
+                    Capsule()
+                        .fill(Color.primary.opacity(0.09))
+                    Capsule()
+                        .fill(barColor)
+                        .frame(width: max(0, geo.size.width * CGFloat(displayed / 100.0)))
+                }
+            }
+            .frame(height: 5)
+        }
+    }
+
+    private func colorForRemaining(_ rem: Double) -> Color {
+        if Int(rem.rounded()) <= config.criticalQuotaThreshold { return .red }
+        if Int(rem.rounded()) <= config.lowQuotaThreshold { return .orange }
+        return .green
+    }
+}
+
+// MARK: - Mihomo VPN Card
+
+private struct VPNCardView: View {
+    let status: VPNStatusSnapshot?
+    let isRestarting: Bool
+    let actionError: String?
+    let onRestart: () -> Void
+    let onOpenTerminal: () -> Void
+
+    private var isBusy: Bool {
+        isRestarting || (status?.isTransitioning == true)
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 5) {
+            HStack(spacing: 4) {
+                Circle()
+                    .fill(dotColor)
+                    .frame(width: 8, height: 8)
+                Text("Mihomo VPN")
+                    .font(.system(size: 12.5, weight: .semibold))
+                    .lineLimit(1)
+
+                if let status, (status.isConnected || isBusy), let region = status.region {
+                    BadgePill(text: region.uppercased(), color: .blue)
+                }
+
+                BadgePill(text: "Mac", icon: "laptopcomputer", color: .secondary)
+
+                Spacer(minLength: 4)
+
+                HStack(spacing: 4) {
+                    Button(action: onRestart) {
+                        ZStack {
+                            Text("重启")
+                                .opacity(isBusy ? 0 : 1)
+                            if isBusy {
+                                ProgressView()
+                                    .controlSize(.mini)
+                                    .scaleEffect(0.65)
+                                    .frame(width: 10, height: 10)
+                            }
+                        }
+                    }
+                    .font(.system(size: 10.5))
+                    .buttonStyle(.bordered)
+                    .controlSize(.mini)
+                    .fixedSize(horizontal: true, vertical: false)
+                    .disabled(isBusy)
+                    .help(isBusy ? "正在重启并扫描当前地区最优节点…" : "重启 VPN 并重新扫描当前地区最优节点")
+
+                    Button("打开 vpn", action: onOpenTerminal)
+                        .font(.system(size: 10.5))
+                        .buttonStyle(.bordered)
+                        .controlSize(.mini)
+                        .fixedSize(horizontal: true, vertical: false)
+                        .help("在终端中打开 vpn 交互面板")
+                }
+            }
+
+            if isBusy {
+                HStack(spacing: 6) {
+                    ProgressView()
+                        .controlSize(.mini)
+                        .scaleEffect(0.75)
+                        .frame(width: 12, height: 12)
+                    Text(status?.isTransitioning == true ? (status?.localizedStatusText ?? "正在重启并重扫节点…") : "正在重启并重扫节点…")
+                        .font(.system(size: 11))
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                }
+            } else if let status, status.isConnected {
+                HStack(spacing: 6) {
+                    Text(status.shortNodeName)
+                        .font(.system(size: 11))
+                        .foregroundStyle(.primary)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                        .help(status.selectedNode ?? "")
+                    Spacer()
+                    if let ms = status.effectiveLatencyMs {
+                        Text("\(ms) ms")
+                            .font(.system(size: 11, weight: .medium).monospacedDigit())
+                            .foregroundStyle(ms < 300 ? .green : (ms < 800 ? .orange : .red))
+                    }
+                }
+
+                HStack(spacing: 10) {
+                    Label(status.systemProxy ? "系统代理 开" : "系统代理 关", systemImage: "globe")
+                        .font(.system(size: 10))
+                        .foregroundStyle(status.systemProxy ? Color.secondary : Color.orange)
+                    if status.isHealthPending {
+                        Label("链路检测中", systemImage: "clock")
+                            .font(.system(size: 10))
+                            .foregroundStyle(Color.secondary)
+                    } else {
+                        Label(status.isHealthy ? "链路健康" : "检测异常", systemImage: status.isHealthy ? "checkmark.circle" : "exclamationmark.circle")
+                            .font(.system(size: 10))
+                            .foregroundStyle(status.isHealthy ? Color.secondary : Color.orange)
+                    }
+                    Spacer()
+                }
+            } else {
+                Text(status?.localizedStatusText ?? "未连接（后台未运行）")
+                    .font(.system(size: 11))
+                    .foregroundStyle(.secondary)
+            }
+
+            if let actionError, !actionError.isEmpty {
+                Text("重启失败：\(actionError)")
+                    .font(.system(size: 10))
+                    .foregroundStyle(.orange)
+                    .lineLimit(2)
+            }
+        }
+        .padding(9)
+        .background(Color(nsColor: .controlBackgroundColor).opacity(0.75))
+        .overlay(
+            RoundedRectangle(cornerRadius: 10)
+                .strokeBorder(Color.primary.opacity(0.08), lineWidth: 1)
+        )
+        .clipShape(RoundedRectangle(cornerRadius: 10))
+    }
+
+    private var dotColor: Color {
+        if isBusy { return .yellow }
+        guard let status else { return .gray }
+        if status.isConnected {
+            if status.isHealthPending { return .yellow }
+            return status.isHealthy ? .green : .orange
+        }
+        return status.isRunning ? .yellow : .gray
+    }
+}
+
+// MARK: - Remote Server Mihomo VPN Card
+
+private struct RemoteVPNCardView: View {
+    let server: ServerItemConfig
+    let serverStatus: ServerStatusSnapshot?
+    let isRestarting: Bool
+    let actionError: String?
+    let onRestart: () -> Void
+    let onOpenTerminal: () -> Void
+
+    private var vpn: RemoteVPNStatusSnapshot? {
+        serverStatus?.remoteVPN
+    }
+
+    private var canRestart: Bool {
+        !isRestarting && serverStatus?.isOnline == true
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 5) {
+            HStack(spacing: 4) {
+                Circle()
+                    .fill(dotColor)
+                    .frame(width: 8, height: 8)
+                Text("Mihomo VPN")
+                    .font(.system(size: 12.5, weight: .semibold))
+                    .lineLimit(1)
+
+                if let vpn, (vpn.isActive || isRestarting), let region = vpn.region {
+                    BadgePill(text: region.uppercased(), color: .blue)
+                }
+
+                BadgePill(text: server.name, icon: "server.rack", color: .purple)
+
+                Spacer(minLength: 4)
+
+                HStack(spacing: 4) {
+                    Button(action: onRestart) {
+                        ZStack {
+                            Text("重启")
+                                .opacity(isRestarting ? 0 : 1)
+                            if isRestarting {
+                                ProgressView()
+                                    .controlSize(.mini)
+                                    .scaleEffect(0.65)
+                                    .frame(width: 10, height: 10)
+                            }
+                        }
+                    }
+                    .font(.system(size: 10.5))
+                    .buttonStyle(.bordered)
+                    .controlSize(.mini)
+                    .fixedSize(horizontal: true, vertical: false)
+                    .disabled(!canRestart)
+                    .help(isRestarting ? "正在重启并扫描当前地区最优节点…" : "重启远程 VPN 并重新扫描当前地区最优节点")
+
+                    Button("打开 vpn", action: onOpenTerminal)
+                        .font(.system(size: 10.5))
+                        .buttonStyle(.bordered)
+                        .controlSize(.mini)
+                        .fixedSize(horizontal: true, vertical: false)
+                        .help("通过 SSH 打开远程 vpn 交互面板")
+                }
+            }
+
+            if isRestarting {
+                HStack(spacing: 6) {
+                    ProgressView()
+                        .controlSize(.mini)
+                        .scaleEffect(0.75)
+                        .frame(width: 12, height: 12)
+                    Text("正在重启并重扫节点…")
+                        .font(.system(size: 11))
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                }
+            } else if let serverStatus, !serverStatus.isOnline {
+                Text("服务器离线（\(serverStatus.error ?? "不可达")）")
+                    .font(.system(size: 11))
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+            } else if let vpn {
+                if vpn.isActive {
+                    HStack(spacing: 6) {
+                        Text(vpn.shortNodeName)
+                            .font(.system(size: 11))
+                            .foregroundStyle(.primary)
+                            .lineLimit(1)
+                            .truncationMode(.middle)
+                            .help(vpn.selectedNode ?? "")
+                        Spacer()
+                        if let ms = vpn.latencyMs, ms > 0 {
+                            Text("\(ms) ms")
+                                .font(.system(size: 11, weight: .medium).monospacedDigit())
+                                .foregroundStyle(ms < 300 ? .green : (ms < 800 ? .orange : .red))
+                        }
+                    }
+
+                    HStack(spacing: 10) {
+                        Label(
+                            vpn.autoEnabled ? (vpn.paused ? "自动守护 已暂停" : "自动守护 开") : "自动守护 关",
+                            systemImage: "shield"
+                        )
+                        .font(.system(size: 10))
+                        .foregroundStyle(vpn.paused ? Color.orange : Color.secondary)
+
+                        Label(
+                            vpn.isHealthy ? "链路健康" : "检测异常",
+                            systemImage: vpn.isHealthy ? "checkmark.circle" : "exclamationmark.circle"
+                        )
+                        .font(.system(size: 10))
+                        .foregroundStyle(vpn.isHealthy ? Color.secondary : Color.orange)
+                        Spacer()
+                    }
+                } else {
+                    Text(vpn.manualStop ? "已手动停止（mihomo.service 未运行）" : "未连接（mihomo.service 未运行）")
+                        .font(.system(size: 11))
+                        .foregroundStyle(.secondary)
+                }
+            } else {
+                Text("正在查询远程 VPN 状态…")
+                    .font(.system(size: 11))
+                    .foregroundStyle(.secondary)
+            }
+
+            if let actionError, !actionError.isEmpty {
+                Text("重启失败：\(actionError)")
+                    .font(.system(size: 10))
+                    .foregroundStyle(.orange)
+                    .lineLimit(2)
+            }
+        }
+        .padding(9)
+        .background(Color(nsColor: .controlBackgroundColor).opacity(0.75))
+        .overlay(
+            RoundedRectangle(cornerRadius: 10)
+                .strokeBorder(Color.primary.opacity(0.08), lineWidth: 1)
+        )
+        .clipShape(RoundedRectangle(cornerRadius: 10))
+    }
+
+    private var dotColor: Color {
+        if isRestarting { return .yellow }
+        guard let serverStatus, serverStatus.isOnline, let vpn else { return .gray }
+        if vpn.isActive {
+            return vpn.isHealthy ? .green : .orange
+        }
+        return .gray
+    }
+}
+
+// MARK: - Server Card (Classic htop Style)
+
+private struct ServerCardView: View {
+    let server: ServerItemConfig
+    let status: ServerStatusSnapshot?
+    let isLiveStreaming: Bool
+    let onOpenSSH: () -> Void
+
+    @State private var isGPUExpanded = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 5) {
+                Circle()
+                    .fill(status?.isOnline == true ? Color.green : Color.gray)
+                    .frame(width: 8, height: 8)
+                    .help(isLiveStreaming ? "面板打开中：每秒实时刷新（关闭后恢复每分钟刷新）" : "后台每分钟刷新（打开面板后自动切换每秒刷新）")
+                Text(server.name)
+                    .font(.system(size: 12.5, weight: .semibold))
+                    .lineLimit(1)
+                if let meta = headerMeta {
+                    Text(meta)
+                        .font(.system(size: 10))
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                        .truncationMode(.tail)
+                }
+                Spacer(minLength: 4)
+                Button("SSH", action: onOpenSSH)
+                    .font(.system(size: 10.5))
+                    .buttonStyle(.bordered)
+                    .controlSize(.mini)
+                    .fixedSize(horizontal: true, vertical: false)
+            }
+
+            if let status, status.isOnline {
+                VStack(alignment: .leading, spacing: 5) {
+                    cpuRow(status: status)
+
+                    if !status.gpus.isEmpty {
+                        gpuRow(status: status)
+                    }
+
+                    memRow(status: status)
+                }
+
+                if status.diskUsedPercent != nil || status.userProcessCount != nil {
+                    Divider()
+                        .opacity(0.45)
+
+                    HStack(spacing: 8) {
+                        if let diskPct = status.diskUsedPercent, let avail = status.diskAvail {
+                            Text("磁盘 \(diskPct)%（余 \(avail)）")
+                                .font(.system(size: 10).monospacedDigit())
+                                .foregroundStyle(diskPct >= 90 ? Color.orange : Color.secondary)
+                        }
+                        Spacer()
+                        if let procs = status.userProcessCount {
+                            HStack(spacing: 3) {
+                                Text("我的进程")
+                                    .foregroundStyle(.secondary)
+                                Text("\(procs)")
+                                    .fontWeight(.semibold)
+                                    .foregroundStyle(.primary)
+                            }
+                            .font(.system(size: 10).monospacedDigit())
+                        }
+                    }
+                }
+            } else {
+                Text(status?.error ?? "正在连接…")
+                    .font(.system(size: 11))
+                    .foregroundStyle(.secondary)
+                    .lineLimit(2)
+            }
+        }
+        .padding(9)
+        .background(Color(nsColor: .controlBackgroundColor).opacity(0.75))
+        .overlay(
+            RoundedRectangle(cornerRadius: 10)
+                .strokeBorder(Color.primary.opacity(0.08), lineWidth: 1)
+        )
+        .clipShape(RoundedRectangle(cornerRadius: 10))
+    }
+
+    private var headerMeta: String? {
+        guard let status, status.isOnline else { return nil }
+        var parts: [String] = []
+        if let cores = status.cores {
+            parts.append("\(cores) 核")
+        }
+        if let gpuSummary = status.gpuHeaderSummary {
+            parts.append(gpuSummary)
+        }
+        return parts.isEmpty ? nil : parts.joined(separator: " · ")
+    }
+
+    @ViewBuilder
+    private func cpuRow(status: ServerStatusSnapshot) -> some View {
+        let total = status.cpuTotalPercent ?? 0
+        let userPct = status.cpuUserPercent ?? total
+        let sysPct = status.cpuSysPercent ?? 0
+        let primaryColor = meterColor(percent: total, base: .green)
+
+        let segments: [HtopBarSegment] = [
+            HtopBarSegment(percent: userPct, color: primaryColor, minOneTick: total > 0),
+            HtopBarSegment(percent: sysPct, color: .red, minOneTick: false),
+        ]
+
+        let pctText = total < 10 ? String(format: "%.1f%%", total) : "\(Int(total.rounded()))%"
+        let loadSuffix = status.load1.map { String(format: " · %.1f", $0) } ?? ""
+
+        HStack(spacing: 6) {
+            Text("CPU")
+                .font(.system(size: 10.5, weight: .semibold, design: .monospaced))
+                .foregroundStyle(.secondary)
+                .frame(width: 26, alignment: .leading)
+
+            HtopSegmentedBar(segments: segments)
+
+            HStack(spacing: 0) {
+                Text(pctText)
+                    .fontWeight(.semibold)
+                    .foregroundStyle(primaryColor)
+                if !loadSuffix.isEmpty {
+                    Text(loadSuffix)
+                        .foregroundStyle(.secondary)
+                }
+            }
+            .font(.system(size: 10.5, design: .monospaced).monospacedDigit())
+            .lineLimit(1)
+            .frame(width: 98, alignment: .trailing)
+        }
+        .help(cpuTooltip(status: status))
+    }
+
+    @ViewBuilder
+    private func gpuRow(status: ServerStatusSnapshot) -> some View {
+        let avgUtil = status.gpuAverageUtilization ?? 0
+        let primaryColor = meterColor(percent: avgUtil, base: .cyan)
+        let usedText = GPUDeviceSnapshot.formatGB(status.gpuTotalMemoryUsedMB)
+        let totalText = GPUDeviceSnapshot.formatGB(status.gpuTotalMemoryTotalMB)
+        let isMulti = status.gpus.count > 1
+
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(spacing: 6) {
+                Text("GPU")
+                    .font(.system(size: 10.5, weight: .semibold, design: .monospaced))
+                    .foregroundStyle(.secondary)
+                    .frame(width: 26, alignment: .leading)
+
+                HtopSegmentedBar(
+                    segments: [
+                        HtopBarSegment(percent: avgUtil, color: primaryColor, minOneTick: avgUtil > 0),
+                    ]
+                )
+
+                HStack(spacing: 4) {
+                    Text("\(Int(avgUtil.rounded()))%")
+                        .fontWeight(.semibold)
+                        .foregroundStyle(primaryColor)
+                    Text("\(usedText)/\(totalText)G")
+                        .foregroundStyle(.secondary)
+                    if isMulti {
+                        Image(systemName: isGPUExpanded ? "chevron.down" : "chevron.right")
+                            .font(.system(size: 8, weight: .semibold))
+                            .foregroundStyle(.secondary)
+                    }
+                }
+                .font(.system(size: 10.5, design: .monospaced).monospacedDigit())
+                .lineLimit(1)
+                .frame(width: 98, alignment: .trailing)
+            }
+            .contentShape(Rectangle())
+            .onTapGesture {
+                if isMulti {
+                    withAnimation(.easeInOut(duration: 0.15)) {
+                        isGPUExpanded.toggle()
+                    }
+                }
+            }
+            .help(gpuTooltip(gpus: status.gpus))
+
+            if isMulti && isGPUExpanded {
+                VStack(alignment: .leading, spacing: 3.5) {
+                    ForEach(status.gpus) { gpu in
+                        let c = meterColor(percent: gpu.utilizationPercent, base: .cyan)
+                        HStack(spacing: 6) {
+                            Text("#\(gpu.index)")
+                                .font(.system(size: 9.5, design: .monospaced))
+                                .foregroundStyle(.secondary)
+                                .frame(width: 26, alignment: .trailing)
+
+                            HtopSegmentedBar(
+                                segments: [
+                                    HtopBarSegment(
+                                        percent: gpu.utilizationPercent,
+                                        color: c,
+                                        minOneTick: gpu.utilizationPercent > 0
+                                    ),
+                                ],
+                                barHeight: 10
+                            )
+
+                            HStack(spacing: 4) {
+                                Text("\(Int(gpu.utilizationPercent.rounded()))%")
+                                    .fontWeight(.medium)
+                                    .foregroundStyle(c)
+                                Text("\(gpu.memoryUsedGBText)/\(gpu.memoryTotalGBText)G")
+                                    .foregroundStyle(.secondary)
+                            }
+                            .font(.system(size: 9.5, design: .monospaced).monospacedDigit())
+                            .lineLimit(1)
+                            .frame(width: 98, alignment: .trailing)
+                        }
+                        .help(singleGPUTooltip(gpu: gpu))
+                    }
+                }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func memRow(status: ServerStatusSnapshot) -> some View {
+        let pct = Double(status.memPercent ?? 0)
+        let primaryColor = meterColor(percent: pct, base: .green)
+
+        HStack(spacing: 6) {
+            Text("Mem")
+                .font(.system(size: 10.5, weight: .semibold, design: .monospaced))
+                .foregroundStyle(.secondary)
+                .frame(width: 26, alignment: .leading)
+
+            HtopSegmentedBar(
+                segments: [
+                    HtopBarSegment(percent: pct, color: primaryColor, minOneTick: pct > 0),
+                ]
+            )
+
+            HStack(spacing: 5) {
+                Text("\(Int(pct.rounded()))%")
+                    .fontWeight(.semibold)
+                    .foregroundStyle(primaryColor)
+                Text("\(status.memUsedGB)/\(status.memTotalGB)G")
+                    .foregroundStyle(.secondary)
+            }
+            .font(.system(size: 10.5, design: .monospaced).monospacedDigit())
+            .lineLimit(1)
+            .frame(width: 98, alignment: .trailing)
+        }
+        .help("实际已用内存：\(status.memUsedGB) / \(status.memTotalGB) GB（\(Int(pct.rounded()))%）")
+    }
+
+    private func meterColor(percent: Double, base: Color) -> Color {
+        if percent >= 88 { return .red }
+        if percent >= 70 { return .orange }
+        return base
+    }
+
+    private func cpuTooltip(status: ServerStatusSnapshot) -> String {
+        var parts: [String] = []
+        if let u = status.cpuUserPercent, let s = status.cpuSysPercent {
+            parts.append(String(format: "用户态 %.1f%% · 内核态 %.1f%%", u, s))
+        }
+        if let l1 = status.load1, let l5 = status.load5, let l15 = status.load15 {
+            parts.append(String(format: "负载 %.2f / %.2f / %.2f", l1, l5, l15))
+        }
+        return parts.joined(separator: "\n")
+    }
+
+    private func gpuTooltip(gpus: [GPUDeviceSnapshot]) -> String {
+        gpus.map { singleGPUTooltip(gpu: $0) }.joined(separator: "\n")
+    }
+
+    private func singleGPUTooltip(gpu: GPUDeviceSnapshot) -> String {
+        let tempPart = gpu.temperatureC.map { " · \($0)°C" } ?? ""
+        return "GPU #\(gpu.index) (\(gpu.shortName)): 算力 \(Int(gpu.utilizationPercent.rounded()))% · 显存 \(gpu.memoryUsedGBText)/\(gpu.memoryTotalGBText) GB\(tempPart)"
+    }
+}
+
+private struct HtopBarSegment {
+    let percent: Double
+    let color: Color
+    let minOneTick: Bool
+}
+
+private struct HtopSegmentedBar: View {
+    let segments: [HtopBarSegment]
+    var barHeight: CGFloat = 13
+
+    var body: some View {
+        Canvas { context, size in
+            let tickW: CGFloat = 2.5
+            let gap: CGFloat = 1.5
+            let step = tickW + gap
+            let count = max(8, Int(floor((size.width + gap) / step)))
+            guard count > 0 else { return }
+
+            let usedWidth = CGFloat(count) * tickW + CGFloat(count - 1) * gap
+            let startX = (size.width - usedWidth) / 2.0
+
+            var filledColors: [Color] = []
+            filledColors.reserveCapacity(count)
+
+            for seg in segments {
+                guard seg.percent > 0 else { continue }
+                let rawTicks = Int((seg.percent / 100.0 * Double(count)).rounded())
+                let ticks = seg.minOneTick ? max(1, rawTicks) : rawTicks
+                for _ in 0..<ticks {
+                    if filledColors.count >= count { break }
+                    filledColors.append(seg.color)
+                }
+            }
+
+            let emptyColor = Color.primary.opacity(0.14)
+            for i in 0..<count {
+                let x = startX + CGFloat(i) * step
+                let rect = CGRect(x: x, y: 0, width: tickW, height: size.height)
+                let path = Path(roundedRect: rect, cornerRadius: 0.75)
+                let fill = i < filledColors.count ? filledColors[i] : emptyColor
+                context.fill(path, with: .color(fill))
+            }
+        }
+        .frame(height: max(5, barHeight - 4))
+        .padding(.horizontal, 3)
+        .padding(.vertical, 2)
+        .background(Color.primary.opacity(0.06))
+        .overlay(
+            RoundedRectangle(cornerRadius: 3.5)
+                .strokeBorder(Color.primary.opacity(0.12), lineWidth: 0.75)
+        )
+        .clipShape(RoundedRectangle(cornerRadius: 3.5))
+    }
+}
+
+private struct BadgePill: View {
+    let text: String
+    var icon: String? = nil
+    let color: Color
+
+    var body: some View {
+        HStack(spacing: 3) {
+            if let icon {
+                Image(systemName: icon)
+                    .font(.system(size: 8.5, weight: .semibold))
+            }
+            Text(text)
+                .font(.system(size: 10, weight: .semibold))
+                .lineLimit(1)
+        }
+        .padding(.horizontal, 5)
+        .padding(.vertical, 1.5)
+        .background(color.opacity(0.14))
+        .foregroundStyle(color)
+        .clipShape(Capsule())
+        .fixedSize(horizontal: true, vertical: false)
+    }
+}
+
+private func relativeTime(from date: Date, now: Date) -> String {
+    let sec = max(0, Int(now.timeIntervalSince(date)))
+    if sec < 60 { return "刚刚" }
+    let min = sec / 60
+    if min < 60 { return "\(min) 分钟前" }
+    return "\(min / 60) 小时前"
+}
