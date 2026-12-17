@@ -1,8 +1,19 @@
-<img src="Resources/AppIcon-1024.png" width="112" height="112" alt="PulsarBar">
+<p align="center">
+  <img src="Resources/AppIcon-1024.png" width="108" height="108" alt="PulsarBar">
+</p>
 
-# PulsarBar
+<h1 align="center">PulsarBar</h1>
 
-A lightweight, native macOS menu bar dashboard for monitoring **AI coding agent quotas**, **local Mac system telemetry**, and **remote Linux / GPU servers** from a single low-overhead Swift process.
+<p align="center">
+  A lightweight, native macOS menu bar dashboard for <strong>AI coding agent quotas</strong>, <strong>local Mac system telemetry</strong>, and <strong>remote Linux / GPU servers</strong>.<br>
+  Created by <a href="https://astro-zhurui.github.io"><strong>Rui Zhu (朱睿)</strong></a> (<a href="https://github.com/astro-zhurui">@astro-zhurui</a>)
+</p>
+
+<p align="center">
+  <img src="Resources/screenshot-usage.png" width="46%" alt="PulsarBar AI Quotas">
+  &nbsp;&nbsp;
+  <img src="Resources/screenshot-system.png" width="46%" alt="PulsarBar Local Mac and Remote GPU Server Telemetry">
+</p>
 
 ## Highlights
 
@@ -41,6 +52,10 @@ Key fields:
 - `providers`: enable/disable any provider supported by `CodexBarCLI` (e.g. `antigravity`, `codex`, `claude`, `cursor`, `gemini`, `copilot`, `deepseek`)
 - `localSystem`: configure local Mac monitoring (`enabled`, `separateMenuBar`, `showInMenuBar`, `menuBarStyle`: `"cpuMem"` / `"cpuMemNet"` / `"allCompact"`, `refreshIntervalSeconds`)
 - `servers`: optional list of SSH hosts (from `~/.ssh/config`) for remote Linux/GPU telemetry (hidden when unconfigured)
+
+## Author
+
+- **Rui Zhu (朱睿)** · [GitHub](https://github.com/astro-zhurui) · [Homepage](https://astro-zhurui.github.io)
 
 ## License & Third-Party Attribution
 
