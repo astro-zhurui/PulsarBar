@@ -32,9 +32,25 @@
 
 ## Install
 
-### Option 1: Download Prebuilt App (Apple Silicon, macOS 14+)
+### Option 1: Ask Your AI Agent to Install (Recommended)
 
-1. Download `PulsarBar-1.0.0-macos-arm64.zip` from [GitHub Releases](https://github.com/astro-zhurui/PulsarBar/releases/latest).
+Copy and paste either prompt below into your AI coding agent (Antigravity, Codex, Claude Code, Cursor, etc.), and it will handle downloading, installing, and initial setup for you.
+
+**English**
+
+```text
+Please install PulsarBar from https://github.com/astro-zhurui/PulsarBar on my Mac. Check my macOS version (14+) and CPU architecture first. On Apple Silicon (arm64), download the latest arm64 zip from GitHub Releases, unpack it with ditto into /Applications/PulsarBar.app, run `xattr -cr /Applications/PulsarBar.app`, and launch it. On Intel Macs (or if I ask to customize it), clone the repo and run `./Scripts/fetch_engine.sh` followed by `./Scripts/build_app.sh --relaunch`. After launching, check `~/.config/pulsarbar/config.json` and help me configure the AI providers I use locally.
+```
+
+**中文**
+
+```text
+请帮我在当前 Mac 上安装 PulsarBar（仓库地址：https://github.com/astro-zhurui/PulsarBar）。先检查我的 macOS 版本（需 14+）和芯片架构。如果是 Apple Silicon（arm64），直接从 GitHub Releases 下载最新的 arm64 压缩包，用 ditto 解压并安装到 /Applications/PulsarBar.app，执行 `xattr -cr /Applications/PulsarBar.app` 清除隔离属性后启动。如果是 Intel Mac（或我想自定义源码），请克隆仓库并依次运行 `./Scripts/fetch_engine.sh` 和 `./Scripts/build_app.sh --relaunch`。启动后，再帮我检查 `~/.config/pulsarbar/config.json`，按我本机实际使用的 AI 工具配置好额度监控。
+```
+
+### Option 2: Download Prebuilt App (Apple Silicon, macOS 14+)
+
+1. Download the latest `PulsarBar-*-macos-arm64.zip` from [GitHub Releases](https://github.com/astro-zhurui/PulsarBar/releases/latest).
 2. Unzip and drag `PulsarBar.app` into `/Applications`.
 3. Because the prebuilt app is ad-hoc signed without paid Apple notarization, remove the macOS quarantine attribute once before first launch:
 
@@ -42,7 +58,7 @@
 xattr -cr /Applications/PulsarBar.app
 ```
 
-### Option 2: Build from Source (macOS 14+)
+### Option 3: Build from Source (macOS 14+)
 
 ```bash
 # 1. Fetch the MIT-licensed CodexBarCLI engine from upstream steipete/CodexBar
