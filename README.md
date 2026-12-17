@@ -30,7 +30,19 @@
   - Configure via `~/.config/pulsarbar/config.json` or the built-in Preferences window with instant hot reload.
   - Zero third-party Swift package dependencies, compiling in ~12 seconds with Apple Command Line Tools (no full Xcode required).
 
-## Build & Install (macOS 14+)
+## Install
+
+### Option 1: Download Prebuilt App (Apple Silicon, macOS 14+)
+
+1. Download `PulsarBar-1.0.0-macos-arm64.zip` from [GitHub Releases](https://github.com/astro-zhurui/PulsarBar/releases/latest).
+2. Unzip and drag `PulsarBar.app` into `/Applications`.
+3. Because the prebuilt app is ad-hoc signed without paid Apple notarization, remove the macOS quarantine attribute once before first launch:
+
+```bash
+xattr -cr /Applications/PulsarBar.app
+```
+
+### Option 2: Build from Source (macOS 14+)
 
 ```bash
 # 1. Fetch the MIT-licensed CodexBarCLI engine from upstream steipete/CodexBar
