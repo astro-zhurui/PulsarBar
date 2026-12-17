@@ -1,8 +1,7 @@
-<p align="center">
-  <img src="Resources/AppIcon-1024.png" width="108" height="108" alt="PulsarBar">
-</p>
-
-<h1 align="center">PulsarBar</h1>
+<h1 align="center">
+  <img src="Resources/AppIcon-1024.png" width="144" height="144" alt="PulsarBar"><br>
+  PulsarBar
+</h1>
 
 <p align="center">
   A lightweight, native macOS menu bar dashboard for <strong>AI coding agent quotas</strong>, <strong>local Mac system telemetry</strong>, and <strong>remote Linux / GPU servers</strong>.<br>
