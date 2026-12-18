@@ -1,37 +1,37 @@
-<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink"
-     width="256" height="256" viewBox="0 0 1024 1024">
-  <title>PulsarBar (small)</title>
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 1024 1024">
+  <title>PulsarBar · PulseWave (small)</title>
   <defs>
-    <path id="tile" d="M392 100H632C729 100 777 100 829 129
-      C858 145 879 166 895 195C924 247 924 295 924 392V632
-      C924 729 924 777 895 829C879 858 858 879 829 895
-      C777 924 729 924 632 924H392C295 924 247 924 195 895
-      C166 879 145 858 129 829C100 777 100 729 100 632V392
-      C100 295 100 247 129 195C145 166 166 145 195 129
-      C247 100 295 100 392 100Z"/>
+    <path id="tile" d="M392 100H632C729 100 777 100 829 129C858 145 879 166 895 195C924 247 924 295 924 392V632C924 729 924 777 895 829C879 858 858 879 829 895C777 924 729 924 632 924H392C295 924 247 924 195 895C166 879 145 858 129 829C100 777 100 729 100 632V392C100 295 100 247 129 195C145 166 166 145 195 129C247 100 295 100 392 100Z"/>
     <linearGradient id="porcelain" x2="0" y2="1">
-      <stop offset="0" stop-color="#fffefc"/>
-      <stop offset=".21" stop-color="#fcf9f5"/>
-      <stop offset=".79" stop-color="#f5f1ec"/>
-      <stop offset="1" stop-color="#e7e0d8"/>
+      <stop offset="0%" stop-color="#fffefc"/>
+      <stop offset="22%" stop-color="#fcf9f5"/>
+      <stop offset="78%" stop-color="#f4efe9"/>
+      <stop offset="100%" stop-color="#e6dfd6"/>
     </linearGradient>
-    <linearGradient id="graphite" x2="0" y2="1">
-      <stop offset="0" stop-color="#333235"/>
-      <stop offset="1" stop-color="#151518"/>
+    <linearGradient id="ink" x2="0" y2="1">
+      <stop offset="0%" stop-color="#2e3138"/>
+      <stop offset="100%" stop-color="#14151a"/>
     </linearGradient>
-    <linearGradient id="orange" x2="0" y2="1">
-      <stop offset="0" stop-color="#ff671f"/>
-      <stop offset="1" stop-color="#ff4606"/>
+    <linearGradient id="orange" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#ff6a1f"/>
+      <stop offset="100%" stop-color="#ff3d00"/>
     </linearGradient>
   </defs>
 
-  <!-- Enlarged eyes, bar and status dot for 16 and 32 pt icons. -->
-  <use xlink:href="#tile" fill="url(#porcelain)"/>
-  <use xlink:href="#tile" fill="none" stroke="#634738" stroke-width="7" opacity=".1"/>
-  <path fill="url(#graphite)" fill-rule="evenodd" d="M256 587Q245 587 245 575V554
-    A267 267 0 0 1 779 554V575Q779 587 768 587Z
-    M370 467a35 35 0 0 1 70 0v60a35 35 0 0 1 -70 0Z
-    M584 467a35 35 0 0 1 70 0v60a35 35 0 0 1 -70 0Z"/>
-  <rect x="216" y="638" width="448" height="94" rx="47" fill="url(#orange)"/>
-  <circle cx="761" cy="685" r="47" fill="url(#graphite)"/>
+  <!-- Optically bolder strokes & simplified silhouette for 16-32 pt crisp legibility -->
+  <use href="#tile" fill="url(#porcelain)"/>
+  <use href="#tile" fill="none" stroke="#634738" stroke-width="10" stroke-opacity="0.12"/>
+
+  <g transform="translate(512 406) rotate(-32)">
+    <polygon points="0,-54 -64,-244 64,-244" fill="url(#ink)" opacity="0.94"/>
+    <polygon points="0,54 -64,244 64,244" fill="url(#ink)" opacity="0.94"/>
+    <ellipse cx="0" cy="0" rx="194" ry="50" fill="none" stroke="url(#ink)" stroke-width="32" opacity="0.92"/>
+  </g>
+  <circle cx="512" cy="406" r="88" fill="url(#porcelain)"/>
+  <circle cx="512" cy="406" r="64" fill="url(#ink)"/>
+  <circle cx="512" cy="406" r="26" fill="#ff5a14"/>
+
+  <path d="M210 742 H380 L446 742 L512 592 L578 742 H676"
+        fill="none" stroke="url(#orange)" stroke-width="58" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="776" cy="742" r="42" fill="url(#ink)"/>
 </svg>
