@@ -150,7 +150,48 @@ enum CodexBarClient {
         return env
     }
 
+    static func isTransientNetworkError(_ message: String?) -> Bool {
+        guard let message, !message.isEmpty else { return false }
+        let lower = message.lowercased()
+        let transientTokens = [
+            "timed out",
+            "timeout",
+            "network error",
+            "connection was lost",
+            "could not connect",
+            "cannot connect",
+            "not connected to the internet",
+            "offline",
+            "cannot find host",
+            "dns",
+            "connection reset",
+            "broken pipe",
+            "unexpected eof",
+            "eof",
+            "temporarily unavailable",
+            "502",
+            "503",
+            "504",
+            "查询超时",
+        ]
+        return transientTokens.contains { lower.contains($0) }
+    }
+
     static func fetch(provider: ProviderItemConfig) async -> ProviderUsageSnapshot {
+        let first = await fetchOnce(provider: provider)
+        guard !first.hasData,
+              isTransientNetworkError(first.error),
+              !(first.error?.contains("查询超时") ?? false)
+        else {
+            return first
+        }
+        try? await Task.sleep(nanoseconds: 2_500_000_000)
+        if Task.isCancelled { return first }
+        let retry = await fetchOnce(provider: provider)
+        return retry.hasData ? retry : first
+    }
+
+    private static func fetchOnce(provider: ProviderItemConfig) async -> ProviderUsageSnapshot {
         let now = Date()
         guard let cliURL = resolveCLIURL() else {
             return errorSnapshot(providerId: provider.id, message: "未找到内置 CodexBarCLI 引擎", now: now)

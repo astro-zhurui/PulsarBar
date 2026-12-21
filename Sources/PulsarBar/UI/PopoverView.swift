@@ -990,7 +990,7 @@ private struct VPNCardView: View {
                         .buttonStyle(.bordered)
                         .controlSize(.mini)
                         .fixedSize(horizontal: true, vertical: false)
-                        .help("在终端中打开 vpn 交互面板")
+                        .help("优先在 iTerm2 中打开 vpn 交互面板（未安装时使用终端）")
                 }
             }
 
@@ -1130,7 +1130,7 @@ private struct RemoteVPNCardView: View {
                         .buttonStyle(.bordered)
                         .controlSize(.mini)
                         .fixedSize(horizontal: true, vertical: false)
-                        .help("通过 SSH 打开远程 vpn 交互面板")
+                        .help("优先在 iTerm2 中通过 SSH 打开远程 vpn 交互面板（未安装时使用终端）")
                 }
             }
 

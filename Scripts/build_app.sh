@@ -93,7 +93,7 @@ cat > "$STAGE/Contents/Info.plist" <<PLIST
     <key>LSMinimumSystemVersion</key><string>14.0</string>
     <key>LSUIElement</key><true/>
     <key>NSAppleEventsUsageDescription</key>
-    <string>PulsarBar opens Terminal when you trigger quick terminal actions.</string>
+    <string>PulsarBar opens iTerm2 or Terminal when you trigger quick terminal actions.</string>
 </dict>
 </plist>
 PLIST

@@ -39,6 +39,12 @@ final class AppStore: ObservableObject {
     private var isUsagePopoverVisible = false
     private var serverLiveStreams: [String: (token: UUID, handle: ServerLiveStreamHandle)] = [:]
     private var serverLiveRetryTasks: [String: Task<Void, Never>] = [:]
+    private var providerRetryTask: Task<Void, Never>?
+    private var wakeRefreshTask: Task<Void, Never>?
+    private var wakeObserver: NSObjectProtocol?
+    private var retryingProviderIds: Set<String> = []
+    private var hasScheduledTransientProviderRetry = false
+    private var wasLocalVPNHealthy = false
 
     init() {
         let loaded = ConfigStorage.loadOrCreate()
@@ -46,6 +52,7 @@ final class AppStore: ObservableObject {
         self.configError = loaded.error
         self.launchAtLogin = LaunchAgentManager.isEnabled
         setupConfigWatcher()
+        setupWakeObserver()
         scheduleTimers()
     }
 
@@ -62,11 +69,40 @@ final class AppStore: ObservableObject {
         clockTimer?.invalidate()
         localVPNRestartTask?.cancel()
         localVPNRestartTask = nil
+        providerRetryTask?.cancel()
+        providerRetryTask = nil
+        wakeRefreshTask?.cancel()
+        wakeRefreshTask = nil
+        if let wakeObserver {
+            NSWorkspace.shared.notificationCenter.removeObserver(wakeObserver)
+            self.wakeObserver = nil
+        }
         for task in remoteVPNRestartTasks.values {
             task.cancel()
         }
         remoteVPNRestartTasks.removeAll()
         stopAllServerLiveStreams()
+    }
+
+    private func setupWakeObserver() {
+        wakeObserver = NSWorkspace.shared.notificationCenter.addObserver(
+            forName: NSWorkspace.didWakeNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            Task { @MainActor [weak self] in
+                self?.scheduleWakeRefresh()
+            }
+        }
+    }
+
+    private func scheduleWakeRefresh() {
+        wakeRefreshTask?.cancel()
+        wakeRefreshTask = Task { @MainActor [weak self] in
+            try? await Task.sleep(nanoseconds: 6_000_000_000)
+            guard !Task.isCancelled, let self else { return }
+            self.refreshAll()
+        }
     }
 
     private var shouldLiveStreamSystem: Bool {
@@ -304,6 +340,8 @@ final class AppStore: ObservableObject {
         }
         if isRefreshingProviders { return }
         isRefreshingProviders = true
+        providerRetryTask?.cancel()
+        providerRetryTask = nil
 
         Task { [weak self] in
             await withTaskGroup(of: (String, ProviderUsageSnapshot).self) { group in
@@ -316,32 +354,100 @@ final class AppStore: ObservableObject {
                 for await (id, snap) in group {
                     await MainActor.run {
                         guard let self else { return }
-                        // Keep previous valid data if new fetch hit a transient error, while recording error
-                        if snap.hasData || self.providerSnapshots[id] == nil {
-                            self.providerSnapshots[id] = snap
-                        } else if let prev = self.providerSnapshots[id] {
-                            self.providerSnapshots[id] = ProviderUsageSnapshot(
-                                providerId: prev.providerId,
-                                source: prev.source,
-                                plan: prev.plan,
-                                primaryLabel: prev.primaryLabel,
-                                secondaryLabel: prev.secondaryLabel,
-                                primary: prev.primary,
-                                secondary: prev.secondary,
-                                tertiary: prev.tertiary,
-                                extraWindows: prev.extraWindows,
-                                updatedAt: prev.updatedAt,
-                                error: snap.error
-                            )
-                        }
-                        self.now = Date()
-                        self.onRenderNeeded?()
+                        self.applyProviderSnapshot(id: id, snap: snap)
                     }
                 }
             }
             await MainActor.run {
-                self?.isRefreshingProviders = false
-                self?.onRenderNeeded?()
+                guard let self else { return }
+                self.isRefreshingProviders = false
+                self.onRenderNeeded?()
+                self.scheduleTransientProviderRetryIfNeeded()
+            }
+        }
+    }
+
+    private func applyProviderSnapshot(id: String, snap: ProviderUsageSnapshot) {
+        // Keep previous valid data if new fetch hit a transient error, while recording error
+        if snap.hasData || providerSnapshots[id] == nil {
+            providerSnapshots[id] = snap
+        } else if let prev = providerSnapshots[id] {
+            providerSnapshots[id] = ProviderUsageSnapshot(
+                providerId: prev.providerId,
+                source: prev.source,
+                plan: prev.plan,
+                primaryLabel: prev.primaryLabel,
+                secondaryLabel: prev.secondaryLabel,
+                primary: prev.primary,
+                secondary: prev.secondary,
+                tertiary: prev.tertiary,
+                extraWindows: prev.extraWindows,
+                updatedAt: prev.updatedAt,
+                error: snap.error
+            )
+        }
+        now = Date()
+        onRenderNeeded?()
+    }
+
+    private func scheduleTransientProviderRetryIfNeeded() {
+        let hasTransientError = config.providers
+            .filter(\.enabled)
+            .contains { CodexBarClient.isTransientNetworkError(providerSnapshots[$0.id]?.error) }
+
+        guard hasTransientError else {
+            hasScheduledTransientProviderRetry = false
+            return
+        }
+        guard !hasScheduledTransientProviderRetry else { return }
+        hasScheduledTransientProviderRetry = true
+
+        providerRetryTask?.cancel()
+        providerRetryTask = Task { @MainActor [weak self] in
+            try? await Task.sleep(nanoseconds: 25_000_000_000)
+            guard !Task.isCancelled, let self else { return }
+            self.providerRetryTask = nil
+            self.refreshErroredProviders()
+        }
+    }
+
+    func refreshErroredProviders() {
+        let errored = config.providers.filter { item in
+            guard item.enabled, !retryingProviderIds.contains(item.id) else { return false }
+            guard let err = providerSnapshots[item.id]?.error, !err.isEmpty else { return false }
+            return true
+        }
+        guard !errored.isEmpty, !isRefreshingProviders else { return }
+
+        for item in errored {
+            retryingProviderIds.insert(item.id)
+        }
+
+        Task { [weak self] in
+            await withTaskGroup(of: (String, ProviderUsageSnapshot).self) { group in
+                for item in errored {
+                    group.addTask {
+                        let snap = await CodexBarClient.fetch(provider: item)
+                        return (item.id, snap)
+                    }
+                }
+                for await (id, snap) in group {
+                    await MainActor.run {
+                        guard let self else { return }
+                        self.retryingProviderIds.remove(id)
+                        self.applyProviderSnapshot(id: id, snap: snap)
+                    }
+                }
+            }
+            await MainActor.run {
+                guard let self else { return }
+                let stillHasError = self.config.providers
+                    .filter(\.enabled)
+                    .contains { CodexBarClient.isTransientNetworkError(self.providerSnapshots[$0.id]?.error) }
+                if !stillHasError {
+                    self.hasScheduledTransientProviderRetry = false
+                }
+                self.onRenderNeeded?()
             }
         }
     }
@@ -361,11 +467,17 @@ final class AppStore: ObservableObject {
             await MainActor.run {
                 guard let self else { return }
                 self.vpnStatus = snap
-                if snap.isConnected && snap.isHealthy {
+                let nowHealthy = snap.isConnected && snap.isHealthy
+                if nowHealthy {
                     self.localVPNActionError = nil
                 }
+                let recovered = nowHealthy && !self.wasLocalVPNHealthy
+                self.wasLocalVPNHealthy = nowHealthy
                 self.isRefreshingVPN = false
                 self.onRenderNeeded?()
+                if recovered {
+                    self.refreshErroredProviders()
+                }
             }
         }
     }
@@ -525,6 +637,7 @@ final class AppStore: ObservableObject {
         guard config.vpn.enabled, !isRestartingLocalVPN else { return }
         let root = config.vpn.mihomoRoot
         isRestartingLocalVPN = true
+        wasLocalVPNHealthy = false
         localVPNActionError = nil
         onRenderNeeded?()
 
@@ -564,6 +677,10 @@ final class AppStore: ObservableObject {
                     if snap.isConnected && !snap.isHealthPending {
                         if snap.isHealthy {
                             self.localVPNActionError = nil
+                            self.wasLocalVPNHealthy = true
+                            self.refreshErroredProviders()
+                        } else {
+                            self.wasLocalVPNHealthy = false
                         }
                         return true
                     }
@@ -650,27 +767,114 @@ final class AppStore: ObservableObject {
     }
 
     func openSSHInTerminal(host: String) {
-        let safe = host.replacingOccurrences(of: "\"", with: "")
+        let safe = sanitizeHostForShell(host)
         runInTerminal("ssh \(safe)")
     }
 
     func openRemoteVPNInTerminal(host: String) {
-        let safe = host.replacingOccurrences(of: "\"", with: "")
+        let safe = sanitizeHostForShell(host)
         runInTerminal("ssh -t \(safe) 'export PATH=\"$HOME/.local/bin:$PATH\"; vpn'")
     }
 
+    private func sanitizeHostForShell(_ host: String) -> String {
+        host.trimmingCharacters(in: .whitespacesAndNewlines)
+            .replacingOccurrences(of: "\"", with: "")
+            .replacingOccurrences(of: "\n", with: "")
+            .replacingOccurrences(of: "\r", with: "")
+    }
+
+    private static let iTermBundleID = "com.googlecode.iterm2"
+
+    private static func isITermInstalled() -> Bool {
+        if let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: iTermBundleID),
+           FileManager.default.fileExists(atPath: url.path),
+           !url.path.contains("/.Trash/")
+        {
+            return true
+        }
+        let fm = FileManager.default
+        let home = fm.homeDirectoryForCurrentUser.path
+        return fm.fileExists(atPath: "/Applications/iTerm.app")
+            || fm.fileExists(atPath: "\(home)/Applications/iTerm.app")
+    }
+
     private func runInTerminal(_ command: String) {
-        let escaped = command.replacingOccurrences(of: "\\", with: "\\\\")
+        let preferITerm = Self.isITermInstalled()
+        let iTermWasRunning = preferITerm && !NSRunningApplication.runningApplications(
+            withBundleIdentifier: Self.iTermBundleID
+        ).isEmpty
+
+        Task {
+            if preferITerm {
+                let iTermScript = Self.buildITermAppleScript(command: command, wasRunning: iTermWasRunning)
+                if await Self.executeAppleScript(iTermScript) {
+                    return
+                }
+            }
+            let terminalScript = Self.buildTerminalAppleScript(command: command)
+            _ = await Self.executeAppleScript(terminalScript)
+        }
+    }
+
+    private static func escapeForAppleScript(_ text: String) -> String {
+        text.replacingOccurrences(of: "\\", with: "\\\\")
             .replacingOccurrences(of: "\"", with: "\\\"")
-        let script = """
-        tell application "Terminal"
+            .replacingOccurrences(of: "\r", with: "")
+            .replacingOccurrences(of: "\n", with: " ")
+    }
+
+    private static func buildITermAppleScript(command: String, wasRunning: Bool) -> String {
+        let escaped = escapeForAppleScript(command)
+        if wasRunning {
+            return """
+            tell application id "\(iTermBundleID)"
+                set targetWindow to (create window with default profile)
+                tell current session of targetWindow
+                    write text "\(escaped)"
+                end tell
+                activate
+            end tell
+            """
+        }
+        return """
+        tell application id "\(iTermBundleID)"
+            set targetWindow to missing value
+            try
+                if (count of windows) = 1 then
+                    set candidateWindow to current window
+                    if candidateWindow is not missing value and not (is hotkey window of candidateWindow) and (count of tabs of candidateWindow) = 1 and (count of sessions of current tab of candidateWindow) = 1 then
+                        set targetWindow to candidateWindow
+                    end if
+                end if
+            end try
+            if targetWindow is missing value then
+                set targetWindow to (create window with default profile)
+            end if
+            tell current session of targetWindow
+                write text "\(escaped)"
+            end tell
             activate
-            do script "\(escaped)"
         end tell
         """
-        if let appleScript = NSAppleScript(source: script) {
-            var err: NSDictionary?
-            appleScript.executeAndReturnError(&err)
-        }
+    }
+
+    private static func buildTerminalAppleScript(command: String) -> String {
+        let escaped = escapeForAppleScript(command)
+        return """
+        tell application "Terminal"
+            do script "\(escaped)"
+            activate
+        end tell
+        """
+    }
+
+    private static func executeAppleScript(_ source: String) async -> Bool {
+        let result = await SubprocessHelper.run(
+            executableURL: URL(fileURLWithPath: "/usr/bin/osascript"),
+            arguments: ["-e", source],
+            environment: nil,
+            timeoutSeconds: 30
+        )
+        return !result.timedOut && result.exitCode == 0
     }
 }
