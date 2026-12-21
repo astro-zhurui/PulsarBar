@@ -208,9 +208,9 @@ enum ServerSSHClient {
               let stdout = String(data: result.stdout, encoding: .utf8)
         else {
             let errText = result.timedOut
-                ? "SSH 超时"
+                ? L10n.text("SSH 超时", "SSH timed out")
                 : (String(data: result.stderr, encoding: .utf8)?
-                    .trimmingCharacters(in: .whitespacesAndNewlines) ?? "离线或不可达")
+                    .trimmingCharacters(in: .whitespacesAndNewlines) ?? L10n.text("离线或不可达", "Offline or unreachable"))
             return offlineSnapshot(serverId: server.id, now: now, error: errText)
         }
 
@@ -224,7 +224,7 @@ enum ServerSSHClient {
             }
         }
 
-        return offlineSnapshot(serverId: server.id, now: now, error: "服务器返回数据无效")
+        return offlineSnapshot(serverId: server.id, now: now, error: L10n.text("服务器返回数据无效", "Invalid server telemetry"))
     }
 
     static func startLiveStream(
@@ -548,7 +548,7 @@ enum ServerSSHClient {
     static func restartRemoteVPN(server: ServerItemConfig) async -> RemoteVPNRestartResult {
         let safeVpnRoot = sanitizeSingleQuotedArg(server.mihomoRoot ?? "")
         guard !safeVpnRoot.isEmpty else {
-            return RemoteVPNRestartResult(ok: false, snapshot: nil, error: "未配置远程 VPN 路径")
+            return RemoteVPNRestartResult(ok: false, snapshot: nil, error: L10n.text("未配置远程 VPN 路径", "Remote VPN path not configured"))
         }
 
         let remoteCmd = """
@@ -603,7 +603,7 @@ enum ServerSSHClient {
         )
 
         if result.timedOut {
-            return RemoteVPNRestartResult(ok: false, snapshot: nil, error: "SSH 重启超时（45s）")
+            return RemoteVPNRestartResult(ok: false, snapshot: nil, error: L10n.text("SSH 重启超时（45s）", "SSH restart timed out (45s)"))
         }
 
         let stdout = String(data: result.stdout, encoding: .utf8) ?? ""
@@ -621,7 +621,7 @@ enum ServerSSHClient {
                             error: nil
                         )
                     }
-                    let errMsg = (obj["error"] as? String) ?? "远程 VPN 重启失败"
+                    let errMsg = (obj["error"] as? String) ?? L10n.text("远程 VPN 重启失败", "Remote VPN restart failed")
                     return RemoteVPNRestartResult(ok: false, snapshot: nil, error: errMsg)
                 }
             }
@@ -630,7 +630,9 @@ enum ServerSSHClient {
         let stderr = String(data: result.stderr, encoding: .utf8)?
             .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         let firstLine = stderr.components(separatedBy: .newlines).first ?? ""
-        let msg = firstLine.isEmpty ? "远程重启失败 (exit \(result.exitCode))" : String(firstLine.prefix(120))
+        let msg = firstLine.isEmpty
+            ? L10n.text("远程重启失败 (exit \(result.exitCode))", "Remote restart failed (exit \(result.exitCode))")
+            : String(firstLine.prefix(120))
         return RemoteVPNRestartResult(ok: false, snapshot: nil, error: msg)
     }
 
@@ -653,7 +655,7 @@ enum ServerSSHClient {
             userProcessCount: nil,
             remoteVPN: nil,
             updatedAt: now,
-            error: error.isEmpty ? "离线" : String(error.prefix(120))
+            error: error.isEmpty ? L10n.text("离线", "Offline") : String(error.prefix(120))
         )
     }
 

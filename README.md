@@ -25,8 +25,9 @@
 - **Remote Linux / GPU Server Monitoring (Optional)**
   - Classic `htop`-style CPU/GPU/Memory segmented bars over passwordless SSH, automatically switching to a 1-second live stream while the System popover is open and stopping immediately on close.
   - Supports multi-GPU NVIDIA hosts (`nvidia-smi`), disk capacity, and per-user process counts.
-- **Live Hot-Reload Configuration & Fast Local Build**
+- **Live Hot-Reload Configuration, Bilingual UI & Fast Local Build**
   - Configure via `~/.config/pulsarbar/config.json` or the built-in Preferences window with instant hot reload.
+  - Bilingual English & Simplified Chinese interface (`language`: `"system"` auto-detects Chinese on Chinese macOS and English elsewhere, with manual override in Preferences).
   - Zero third-party Swift package dependencies, compiling in ~12 seconds with Apple Command Line Tools (no full Xcode required).
 
 ## Install
@@ -74,6 +75,7 @@ The pre-rendered app icon is included. If you edit `Resources/AppIcon.svg` or `R
 PulsarBar creates `~/.config/pulsarbar/config.json` on first launch and hot-reloads automatically on save.
 
 Key fields:
+- `language`: `"system"` (Chinese on Chinese macOS, English elsewhere), `"en"`, or `"zh"`
 - `displayMode`: `"merged"` or `"separate"`
 - `compactStyle`: `"meterBars"`, `"stacked"`, `"rings"`, `"inlineCompact"`, or `"customTemplate"`
 - `providers`: enable/disable any provider supported by `CodexBarCLI` (e.g. `antigravity`, `codex`, `claude`, `cursor`, `gemini`, `copilot`, `deepseek`)

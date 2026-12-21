@@ -281,7 +281,9 @@ final class StatusBarController: NSObject, NSPopoverDelegate {
                     )
                     return "\(p.name): \(rendered)"
                 }
-            let tooltip = tooltipLines.isEmpty ? "PulsarBar 用量总览（点击展开）" : tooltipLines.joined(separator: "\n")
+            let tooltip = tooltipLines.isEmpty
+                ? L10n.text("PulsarBar 用量总览（点击展开）", "PulsarBar Usage Overview (Click to open)")
+                : tooltipLines.joined(separator: "\n")
             specs.append(
                 ItemSpec(
                     key: "merged",
@@ -303,7 +305,7 @@ final class StatusBarController: NSObject, NSPopoverDelegate {
                     now: store.now
                 )
                 let tint = severityColor(for: snap, config: config)
-                let tooltip = "\(provider.name)：\(title)"
+                let tooltip = L10n.text("\(provider.name)：\(title)", "\(provider.name): \(title)")
                 specs.append(
                     ItemSpec(
                         key: "provider.\(provider.id)",
@@ -322,8 +324,8 @@ final class StatusBarController: NSObject, NSPopoverDelegate {
                 let title = TemplateEngine.renderVPN(template: config.vpn.format, status: vpn)
                 let tint: NSColor? = (vpn?.isConnected == true && vpn?.isHealthy == false) ? .systemOrange : nil
                 let tooltip = vpn?.isConnected == true
-                    ? "Mihomo VPN：\(vpn?.selectedNode ?? "--")"
-                    : "Mihomo VPN：未连接"
+                    ? L10n.text("Mihomo VPN：\(vpn?.selectedNode ?? "--")", "Mihomo VPN: \(vpn?.selectedNode ?? "--")")
+                    : L10n.text("Mihomo VPN：未连接", "Mihomo VPN: Disconnected")
                 specs.append(
                     ItemSpec(
                         key: "vpn",
@@ -347,7 +349,7 @@ final class StatusBarController: NSObject, NSPopoverDelegate {
                             key: "server.\(server.id)",
                             iconName: "server",
                             title: title,
-                            tooltip: "\(server.name)：\(title)",
+                            tooltip: L10n.text("\(server.name)：\(title)", "\(server.name): \(title)"),
                             tintColor: tint,
                             useCompactRenderer: false,
                             isSystemItem: false
@@ -377,7 +379,7 @@ final class StatusBarController: NSObject, NSPopoverDelegate {
                     key: "fallback",
                     iconName: "merged",
                     title: "",
-                    tooltip: "PulsarBar（点击打开面板）",
+                    tooltip: L10n.text("PulsarBar（点击打开面板）", "PulsarBar (Click to open)"),
                     tintColor: nil,
                     useCompactRenderer: false,
                     isSystemItem: false
@@ -391,21 +393,39 @@ final class StatusBarController: NSObject, NSPopoverDelegate {
     private func buildSystemTooltip() -> String {
         var lines: [String] = []
         if let snap = store.localSystemSnapshot {
-            lines.append("Mac (\(snap.chipName) · \(snap.cores) 核)")
-            lines.append("CPU \(snap.cpuIntPercent)% · 内存 \(snap.memUsedGBText)/\(snap.memTotalGBText)G (\(snap.memPercent)%) · Swap \(snap.swapUsedGBText)")
-            lines.append("网速 ↓ \(ByteRateFormatter.popoverFull(snap.netDownBytesPerSec))  ↑ \(ByteRateFormatter.popoverFull(snap.netUpBytesPerSec))")
-            let diskExtra = snap.diskAvail.map { "（余 \($0)）" } ?? ""
-            lines.append("磁盘 R \(ByteRateFormatter.popoverFull(snap.diskReadBytesPerSec))  W \(ByteRateFormatter.popoverFull(snap.diskWriteBytesPerSec))\(diskExtra)")
+            lines.append(L10n.text(
+                "Mac (\(snap.chipName) · \(snap.cores) 核)",
+                "Mac (\(snap.chipName) · \(snap.cores) Cores)"
+            ))
+            lines.append(L10n.text(
+                "CPU \(snap.cpuIntPercent)% · 内存 \(snap.memUsedGBText)/\(snap.memTotalGBText)G (\(snap.memPercent)%) · Swap \(snap.swapUsedGBText)",
+                "CPU \(snap.cpuIntPercent)% · Mem \(snap.memUsedGBText)/\(snap.memTotalGBText)G (\(snap.memPercent)%) · Swap \(snap.swapUsedGBText)"
+            ))
+            lines.append(L10n.text(
+                "网速 ↓ \(ByteRateFormatter.popoverFull(snap.netDownBytesPerSec))  ↑ \(ByteRateFormatter.popoverFull(snap.netUpBytesPerSec))",
+                "Net ↓ \(ByteRateFormatter.popoverFull(snap.netDownBytesPerSec))  ↑ \(ByteRateFormatter.popoverFull(snap.netUpBytesPerSec))"
+            ))
+            let diskExtra = snap.diskAvail.map { L10n.text("（余 \($0)）", " (\($0) free)") } ?? ""
+            lines.append(L10n.text(
+                "磁盘 R \(ByteRateFormatter.popoverFull(snap.diskReadBytesPerSec))  W \(ByteRateFormatter.popoverFull(snap.diskWriteBytesPerSec))\(diskExtra)",
+                "Disk R \(ByteRateFormatter.popoverFull(snap.diskReadBytesPerSec))  W \(ByteRateFormatter.popoverFull(snap.diskWriteBytesPerSec))\(diskExtra)"
+            ))
         } else {
-            lines.append("本机与服务器监控（点击展开）")
+            lines.append(L10n.text("本机与服务器监控（点击展开）", "Local Mac & Server Monitor (Click to open)"))
         }
         for srv in store.config.servers where srv.enabled {
             if let snap = store.serverSnapshots[srv.id], snap.isOnline {
                 let cpu = snap.cpuLoadPercent.map { "\($0)%" } ?? "--"
                 let mem = snap.memPercent.map { "\($0)%" } ?? "--"
-                lines.append("\(srv.name)：CPU \(cpu) · 内存 \(mem)")
+                lines.append(L10n.text(
+                    "\(srv.name)：CPU \(cpu) · 内存 \(mem)",
+                    "\(srv.name): CPU \(cpu) · Mem \(mem)"
+                ))
             } else {
-                lines.append("\(srv.name)：离线或连接中")
+                lines.append(L10n.text(
+                    "\(srv.name)：离线或连接中",
+                    "\(srv.name): Offline or connecting"
+                ))
             }
         }
         return lines.joined(separator: "\n")
@@ -547,7 +567,7 @@ final class StatusBarController: NSObject, NSPopoverDelegate {
 
     private func showSystemContextMenu(from button: NSStatusBarButton) {
         let menu = NSMenu()
-        let refreshItem = NSMenuItem(title: "刷新本机与服务器", action: #selector(menuRefreshSystem), keyEquivalent: "r")
+        let refreshItem = NSMenuItem(title: L10n.text("刷新本机与服务器", "Refresh Mac & Servers"), action: #selector(menuRefreshSystem), keyEquivalent: "r")
         refreshItem.target = self
         menu.addItem(refreshItem)
 
@@ -559,27 +579,27 @@ final class StatusBarController: NSObject, NSPopoverDelegate {
             item.state = (store.config.localSystem.menuBarStyle == style) ? .on : .off
             styleMenu.addItem(item)
         }
-        let styleRoot = NSMenuItem(title: "系统栏显示形态", action: nil, keyEquivalent: "")
+        let styleRoot = NSMenuItem(title: L10n.text("系统栏显示形态", "System Bar Style"), action: nil, keyEquivalent: "")
         styleRoot.submenu = styleMenu
         menu.addItem(styleRoot)
 
         menu.addItem(.separator())
 
-        let actItem = NSMenuItem(title: "打开活动监视器", action: #selector(menuOpenActivityMonitor), keyEquivalent: "")
+        let actItem = NSMenuItem(title: L10n.text("打开活动监视器", "Open Activity Monitor"), action: #selector(menuOpenActivityMonitor), keyEquivalent: "")
         actItem.target = self
         menu.addItem(actItem)
 
-        let settingsItem = NSMenuItem(title: "偏好设置…", action: #selector(menuOpenSettings), keyEquivalent: ",")
+        let settingsItem = NSMenuItem(title: L10n.text("偏好设置…", "Preferences…"), action: #selector(menuOpenSettings), keyEquivalent: ",")
         settingsItem.target = self
         menu.addItem(settingsItem)
 
-        let configItem = NSMenuItem(title: "打开 config.json", action: #selector(menuOpenConfig), keyEquivalent: "")
+        let configItem = NSMenuItem(title: L10n.text("打开 config.json", "Open config.json"), action: #selector(menuOpenConfig), keyEquivalent: "")
         configItem.target = self
         menu.addItem(configItem)
 
         menu.addItem(.separator())
 
-        let quitItem = NSMenuItem(title: "退出 PulsarBar", action: #selector(menuQuit), keyEquivalent: "q")
+        let quitItem = NSMenuItem(title: L10n.text("退出 PulsarBar", "Quit PulsarBar"), action: #selector(menuQuit), keyEquivalent: "q")
         quitItem.target = self
         menu.addItem(quitItem)
 
@@ -588,7 +608,7 @@ final class StatusBarController: NSObject, NSPopoverDelegate {
 
     private func showContextMenu(from button: NSStatusBarButton) {
         let menu = NSMenu()
-        let refreshItem = NSMenuItem(title: "立即刷新全部", action: #selector(menuRefreshAll), keyEquivalent: "r")
+        let refreshItem = NSMenuItem(title: L10n.text("立即刷新全部", "Refresh All"), action: #selector(menuRefreshAll), keyEquivalent: "r")
         refreshItem.target = self
         menu.addItem(refreshItem)
 
@@ -601,28 +621,28 @@ final class StatusBarController: NSObject, NSPopoverDelegate {
             styleMenu.addItem(item)
         }
         styleMenu.addItem(.separator())
-        let sepItem = NSMenuItem(title: "独立图标模式", action: #selector(menuSelectSeparateMode), keyEquivalent: "")
+        let sepItem = NSMenuItem(title: L10n.text("独立图标模式", "Separate Items Mode"), action: #selector(menuSelectSeparateMode), keyEquivalent: "")
         sepItem.target = self
         sepItem.state = store.config.displayMode == .separate ? .on : .off
         styleMenu.addItem(sepItem)
 
-        let styleRoot = NSMenuItem(title: "菜单栏样式", action: nil, keyEquivalent: "")
+        let styleRoot = NSMenuItem(title: L10n.text("菜单栏样式", "Menu Bar Style"), action: nil, keyEquivalent: "")
         styleRoot.submenu = styleMenu
         menu.addItem(styleRoot)
 
         menu.addItem(.separator())
 
-        let settingsItem = NSMenuItem(title: "偏好设置…", action: #selector(menuOpenSettings), keyEquivalent: ",")
+        let settingsItem = NSMenuItem(title: L10n.text("偏好设置…", "Preferences…"), action: #selector(menuOpenSettings), keyEquivalent: ",")
         settingsItem.target = self
         menu.addItem(settingsItem)
 
-        let configItem = NSMenuItem(title: "打开 config.json", action: #selector(menuOpenConfig), keyEquivalent: "")
+        let configItem = NSMenuItem(title: L10n.text("打开 config.json", "Open config.json"), action: #selector(menuOpenConfig), keyEquivalent: "")
         configItem.target = self
         menu.addItem(configItem)
 
         menu.addItem(.separator())
 
-        let quitItem = NSMenuItem(title: "退出 PulsarBar", action: #selector(menuQuit), keyEquivalent: "q")
+        let quitItem = NSMenuItem(title: L10n.text("退出 PulsarBar", "Quit PulsarBar"), action: #selector(menuQuit), keyEquivalent: "q")
         quitItem.target = self
         menu.addItem(quitItem)
 

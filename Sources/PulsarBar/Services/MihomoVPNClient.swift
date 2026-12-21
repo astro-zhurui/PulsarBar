@@ -55,7 +55,7 @@ enum MihomoVPNClient {
     static func restart(mihomoRoot: String) async -> VPNRestartResult {
         let trimmed = mihomoRoot.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else {
-            return VPNRestartResult(ok: false, message: nil, error: "未配置本机 VPN 路径")
+            return VPNRestartResult(ok: false, message: nil, error: L10n.text("未配置本机 VPN 路径", "Local VPN path not configured"))
         }
 
         let root = normalizedRoot(trimmed)
@@ -86,7 +86,7 @@ enum MihomoVPNClient {
     private static func startEngineAndRestart(normalizedRoot: String) async -> VPNRestartResult {
         let servicePy = URL(fileURLWithPath: normalizedRoot).appendingPathComponent("lib/service.py").path
         guard FileManager.default.fileExists(atPath: servicePy) else {
-            return VPNRestartResult(ok: false, message: nil, error: "未找到 Mihomo VPN 安装目录")
+            return VPNRestartResult(ok: false, message: nil, error: L10n.text("未找到 Mihomo VPN 安装目录", "Mihomo VPN directory not found"))
         }
 
         let script = """
@@ -106,7 +106,7 @@ enum MihomoVPNClient {
         )
 
         if result.timedOut {
-            return VPNRestartResult(ok: false, message: nil, error: "启动后台引擎超时")
+            return VPNRestartResult(ok: false, message: nil, error: L10n.text("启动后台引擎超时", "Starting VPN daemon timed out"))
         }
 
         let stdout = String(data: result.stdout, encoding: .utf8)?
@@ -121,7 +121,7 @@ enum MihomoVPNClient {
         let stderr = String(data: result.stderr, encoding: .utf8)?
             .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         let firstLine = stderr.components(separatedBy: .newlines).first ?? ""
-        let msg = firstLine.isEmpty ? "无法启动 VPN 后台引擎" : String(firstLine.prefix(120))
+        let msg = firstLine.isEmpty ? L10n.text("无法启动 VPN 后台引擎", "Failed to start VPN daemon") : String(firstLine.prefix(120))
         return VPNRestartResult(ok: false, message: nil, error: msg)
     }
 
@@ -132,7 +132,7 @@ enum MihomoVPNClient {
         if (json["ok"] as? Bool) == true {
             return VPNRestartResult(ok: true, message: json["message"] as? String, error: nil)
         }
-        return VPNRestartResult(ok: false, message: nil, error: "VPN 后台返回异常响应")
+        return VPNRestartResult(ok: false, message: nil, error: L10n.text("VPN 后台返回异常响应", "Unexpected VPN daemon response"))
     }
 
     private static func querySocketSync(path: String) -> VPNStatusSnapshot {
@@ -183,7 +183,7 @@ enum MihomoVPNClient {
 
         let fd = Darwin.socket(AF_UNIX, SOCK_STREAM, 0)
         guard fd >= 0 else {
-            return .failure("socket 创建失败")
+            return .failure(L10n.text("socket 创建失败", "Failed to create socket"))
         }
         defer { Darwin.close(fd) }
 
@@ -196,7 +196,7 @@ enum MihomoVPNClient {
         let pathBytes = Array(path.utf8)
         let maxLen = MemoryLayout.size(ofValue: addr.sun_path)
         guard pathBytes.count < maxLen else {
-            return .failure("socket 路径过长")
+            return .failure(L10n.text("socket 路径过长", "Socket path too long"))
         }
         withUnsafeMutableBytes(of: &addr.sun_path) { raw in
             for (idx, b) in pathBytes.enumerated() {
@@ -216,7 +216,7 @@ enum MihomoVPNClient {
         }
 
         guard var payload = try? JSONSerialization.data(withJSONObject: ["command": command]) else {
-            return .failure("RPC 编码失败")
+            return .failure(L10n.text("RPC 编码失败", "RPC encode failed"))
         }
         payload.append(0x0A)
 
@@ -224,7 +224,7 @@ enum MihomoVPNClient {
             Darwin.send(fd, ptr.baseAddress, payload.count, 0)
         }
         guard sent == payload.count else {
-            return .failure("RPC 发送失败")
+            return .failure(L10n.text("RPC 发送失败", "RPC send failed"))
         }
 
         var responseData = Data()
@@ -239,7 +239,7 @@ enum MihomoVPNClient {
         guard !responseData.isEmpty,
               let json = try? JSONSerialization.jsonObject(with: responseData) as? [String: Any]
         else {
-            return .failure("RPC 响应无效")
+            return .failure(L10n.text("RPC 响应无效", "Invalid RPC response"))
         }
 
         return .response(json)

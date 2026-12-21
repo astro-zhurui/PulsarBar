@@ -7,9 +7,13 @@ enum DisplayMode: String, Codable, CaseIterable, Sendable {
     case separate
 
     var displayName: String {
+        displayName(in: L10n.current)
+    }
+
+    func displayName(in lang: ResolvedLanguage) -> String {
         switch self {
-        case .merged: return "合并单图标"
-        case .separate: return "独立图标"
+        case .merged: return L10n.text("合并单图标", "Merged Single Item", in: lang)
+        case .separate: return L10n.text("独立图标", "Separate Items", in: lang)
         }
     }
 }
@@ -22,22 +26,30 @@ enum CompactStyle: String, Codable, CaseIterable, Sendable {
     case customTemplate
 
     var displayName: String {
+        displayName(in: L10n.current)
+    }
+
+    func displayName(in lang: ResolvedLanguage) -> String {
         switch self {
-        case .meterBars: return "5h 数字 + 底部细进度条"
-        case .stacked: return "双行紧凑堆叠"
-        case .rings: return "极简双环仪表"
-        case .inlineCompact: return "单行精简合体"
-        case .customTemplate: return "自定义文字模板"
+        case .meterBars: return L10n.text("5h 数字 + 底部细进度条", "5h Value + Bottom Meter Bar", in: lang)
+        case .stacked: return L10n.text("双行紧凑堆叠", "Two-Row Compact Stack", in: lang)
+        case .rings: return L10n.text("极简双环仪表", "Minimal Dual Rings", in: lang)
+        case .inlineCompact: return L10n.text("单行精简合体", "Single-Line Compact", in: lang)
+        case .customTemplate: return L10n.text("自定义文字模板", "Custom Text Template", in: lang)
         }
     }
 
     var shortLabel: String {
+        shortLabel(in: L10n.current)
+    }
+
+    func shortLabel(in lang: ResolvedLanguage) -> String {
         switch self {
-        case .meterBars: return "数字+细条"
-        case .stacked: return "双行堆叠"
-        case .rings: return "双环仪表"
-        case .inlineCompact: return "单行合体"
-        case .customTemplate: return "文字模板"
+        case .meterBars: return L10n.text("数字+细条", "Meter Bars", in: lang)
+        case .stacked: return L10n.text("双行堆叠", "Stacked", in: lang)
+        case .rings: return L10n.text("双环仪表", "Dual Rings", in: lang)
+        case .inlineCompact: return L10n.text("单行合体", "Inline", in: lang)
+        case .customTemplate: return L10n.text("文字模板", "Template", in: lang)
         }
     }
 }
@@ -107,18 +119,26 @@ enum SystemMenuBarStyle: String, Codable, CaseIterable, Sendable {
     case allCompact
 
     var displayName: String {
+        displayName(in: L10n.current)
+    }
+
+    func displayName(in lang: ResolvedLanguage) -> String {
         switch self {
-        case .cpuMem: return "极简同构（CPU% + 内存细条）"
-        case .cpuMemNet: return "同构 + 双行实时网速（推荐）"
-        case .allCompact: return "四维全显（CPU/内存 + 网速 + 磁盘读写）"
+        case .cpuMem: return L10n.text("极简同构（CPU% + 内存细条）", "Minimal (CPU% + Memory Bar)", in: lang)
+        case .cpuMemNet: return L10n.text("同构 + 双行实时网速（推荐）", "CPU/Mem + Live Network (Recommended)", in: lang)
+        case .allCompact: return L10n.text("四维全显（CPU/内存 + 网速 + 磁盘读写）", "All-in-One (CPU/Mem + Net + Disk I/O)", in: lang)
         }
     }
 
     var shortLabel: String {
+        shortLabel(in: L10n.current)
+    }
+
+    func shortLabel(in lang: ResolvedLanguage) -> String {
         switch self {
-        case .cpuMem: return "CPU+内存"
-        case .cpuMemNet: return "CPU+网速"
-        case .allCompact: return "全量四维"
+        case .cpuMem: return L10n.text("CPU+内存", "CPU + Mem", in: lang)
+        case .cpuMemNet: return L10n.text("CPU+网速", "CPU + Net", in: lang)
+        case .allCompact: return L10n.text("全量四维", "All Stats", in: lang)
         }
     }
 }
@@ -175,6 +195,7 @@ struct LocalSystemConfig: Codable, Equatable, Sendable {
 
 struct PulsarBarConfig: Codable, Equatable, Sendable {
     var version: Int
+    var language: AppLanguage
     var displayMode: DisplayMode
     var compactStyle: CompactStyle
     var refreshIntervalSeconds: Int
@@ -193,6 +214,7 @@ struct PulsarBarConfig: Codable, Equatable, Sendable {
 
     static let `default` = PulsarBarConfig(
         version: 1,
+        language: .system,
         displayMode: .merged,
         compactStyle: .meterBars,
         refreshIntervalSeconds: 180,
@@ -242,7 +264,7 @@ struct PulsarBarConfig: Codable, Equatable, Sendable {
     }
 
     enum CodingKeys: String, CodingKey {
-        case version, displayMode, compactStyle, refreshIntervalSeconds, vpnRefreshIntervalSeconds
+        case version, language, displayMode, compactStyle, refreshIntervalSeconds, vpnRefreshIntervalSeconds
         case serverRefreshIntervalSeconds, showUsedPercent, monospacedDigits, fontSize
         case lowQuotaThreshold, criticalQuotaThreshold, mergedFormat
         case providers, vpn, localSystem, servers
@@ -250,6 +272,7 @@ struct PulsarBarConfig: Codable, Equatable, Sendable {
 
     init(
         version: Int,
+        language: AppLanguage = .system,
         displayMode: DisplayMode,
         compactStyle: CompactStyle = .meterBars,
         refreshIntervalSeconds: Int,
@@ -267,6 +290,7 @@ struct PulsarBarConfig: Codable, Equatable, Sendable {
         servers: [ServerItemConfig]
     ) {
         self.version = version
+        self.language = language
         self.displayMode = displayMode
         self.compactStyle = compactStyle
         self.refreshIntervalSeconds = refreshIntervalSeconds
@@ -288,6 +312,7 @@ struct PulsarBarConfig: Codable, Equatable, Sendable {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         let d = Self.default
         self.version = try c.decodeIfPresent(Int.self, forKey: .version) ?? d.version
+        self.language = try c.decodeIfPresent(AppLanguage.self, forKey: .language) ?? d.language
         self.displayMode = try c.decodeIfPresent(DisplayMode.self, forKey: .displayMode) ?? d.displayMode
         self.compactStyle = try c.decodeIfPresent(CompactStyle.self, forKey: .compactStyle) ?? d.compactStyle
         self.refreshIntervalSeconds = max(30, try c.decodeIfPresent(Int.self, forKey: .refreshIntervalSeconds) ?? d.refreshIntervalSeconds)
@@ -323,7 +348,7 @@ enum ConfigStorage {
                 try save(.default)
                 return (.default, nil)
             } catch {
-                return (.default, "无法创建配置文件：\(error.localizedDescription)")
+                return (.default, L10n.text("无法创建配置文件：\(error.localizedDescription)", "Failed to create config file: \(error.localizedDescription)"))
             }
         }
         return load()
@@ -335,7 +360,7 @@ enum ConfigStorage {
             let decoded = try JSONDecoder().decode(PulsarBarConfig.self, from: data)
             return (decoded, nil)
         } catch {
-            return (.default, "配置解析失败（已暂用默认配置）：\(error.localizedDescription)")
+            return (.default, L10n.text("配置解析失败（已暂用默认配置）：\(error.localizedDescription)", "Failed to parse config (using defaults): \(error.localizedDescription)"))
         }
     }
 

@@ -26,6 +26,7 @@ final class AppStore: ObservableObject {
 
     var onRenderNeeded: (() -> Void)?
     var onSystemRenderNeeded: (() -> Void)?
+    var onLanguageChanged: (() -> Void)?
 
     private let localMonitor = LocalSystemMonitor()
     private var configWatcher: ConfigDirectoryWatcher?
@@ -48,6 +49,7 @@ final class AppStore: ObservableObject {
 
     init() {
         let loaded = ConfigStorage.loadOrCreate()
+        L10n.update(loaded.config.language)
         self.config = loaded.config
         self.configError = loaded.error
         self.launchAtLogin = LaunchAgentManager.isEnabled
@@ -151,7 +153,11 @@ final class AppStore: ObservableObject {
         self.configError = loaded.error
         if loaded.error == nil {
             let old = self.config
+            L10n.update(loaded.config.language)
             self.config = loaded.config
+            if old.language != loaded.config.language {
+                onLanguageChanged?()
+            }
             let intervalsChanged =
                 old.refreshIntervalSeconds != loaded.config.refreshIntervalSeconds ||
                 old.vpnRefreshIntervalSeconds != loaded.config.vpnRefreshIntervalSeconds ||
@@ -182,15 +188,20 @@ final class AppStore: ObservableObject {
     func saveConfig(_ newConfig: PulsarBarConfig, triggerRefresh: Bool = false) {
         let oldServers = self.config.servers
         let oldSeparate = self.config.localSystem.separateMenuBar
+        let languageChanged = self.config.language != newConfig.language
+        L10n.update(newConfig.language)
         self.config = newConfig
         configWatcher?.suppressNextEvents(for: 1.0)
         do {
             try ConfigStorage.save(newConfig)
             self.configError = nil
         } catch {
-            self.configError = "保存配置失败：\(error.localizedDescription)"
+            self.configError = L10n.text("保存配置失败：\(error.localizedDescription)", "Failed to save config: \(error.localizedDescription)")
         }
         scheduleTimers()
+        if languageChanged {
+            onLanguageChanged?()
+        }
         onRenderNeeded?()
         if triggerRefresh {
             refreshAll()
@@ -239,7 +250,7 @@ final class AppStore: ObservableObject {
             try LaunchAgentManager.setEnabled(enabled)
             self.launchAtLogin = enabled
         } catch {
-            self.configError = "开机自启设置失败：\(error.localizedDescription)"
+            self.configError = L10n.text("开机自启设置失败：\(error.localizedDescription)", "Failed to update Launch at Login: \(error.localizedDescription)")
         }
     }
 
@@ -650,7 +661,7 @@ final class AppStore: ObservableObject {
             if !result.ok {
                 await MainActor.run {
                     guard let self else { return }
-                    self.localVPNActionError = result.error ?? "重启请求失败"
+                    self.localVPNActionError = result.error ?? L10n.text("重启请求失败", "Restart request failed")
                     self.isRestartingLocalVPN = false
                     self.localVPNRestartTask = nil
                     self.onRenderNeeded?()
@@ -686,14 +697,17 @@ final class AppStore: ObservableObject {
                     }
                     let lower = snap.phase.lowercased()
                     if lower == "error" || lower == "recovery" {
-                        self.localVPNActionError = "重连异常（\(snap.phase)），可点击“打开 vpn”查看"
+                        self.localVPNActionError = L10n.text(
+                            "重连异常（\(snap.phase)），可点击“打开 vpn”查看",
+                            "Reconnect error (\(snap.phase)); click Open vpn to inspect"
+                        )
                         return true
                     }
                     if lower == "stopped" {
                         return true
                     }
                     if !snap.isRunning && Date().timeIntervalSince(startedAt) > 3.0 {
-                        self.localVPNActionError = snap.error ?? "VPN 后台未响应"
+                        self.localVPNActionError = snap.error ?? L10n.text("VPN 后台未响应", "VPN daemon unresponsive")
                         return true
                     }
                     return false
@@ -736,7 +750,7 @@ final class AppStore: ObservableObject {
                     }
                 }
                 if !result.ok {
-                    self.remoteVPNActionErrors[server.id] = result.error ?? "远程 VPN 重启失败"
+                    self.remoteVPNActionErrors[server.id] = result.error ?? L10n.text("远程 VPN 重启失败", "Remote VPN restart failed")
                 } else {
                     self.remoteVPNActionErrors[server.id] = nil
                 }

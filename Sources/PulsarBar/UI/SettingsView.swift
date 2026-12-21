@@ -29,22 +29,30 @@ struct SettingsView: View {
         self._draft = State(initialValue: store.config)
     }
 
+    private var lang: ResolvedLanguage {
+        draft.language.resolved
+    }
+
+    private func t(_ zh: String, _ en: String) -> String {
+        L10n.text(zh, en, in: lang)
+    }
+
     var body: some View {
         VStack(spacing: 0) {
             TabView {
                 generalTab
-                    .tabItem { Label("常规与布局", systemImage: "slider.horizontal.3") }
+                    .tabItem { Label(t("常规与布局", "General"), systemImage: "slider.horizontal.3") }
 
                 providersTab
-                    .tabItem { Label("AI 提供商", systemImage: "cpu") }
+                    .tabItem { Label(t("AI 提供商", "AI Providers"), systemImage: "cpu") }
 
                 if store.config.hasExtraModulesConfigured || draft.hasExtraModulesConfigured {
                     personalTab
-                        .tabItem { Label("VPN 与服务器", systemImage: "server.rack") }
+                        .tabItem { Label(t("VPN 与服务器", "VPN & Servers"), systemImage: "server.rack") }
                 }
 
                 configTab
-                    .tabItem { Label("配置文件与变量", systemImage: "doc.text") }
+                    .tabItem { Label(t("配置文件与变量", "Config & Variables"), systemImage: "doc.text") }
             }
             .padding(.top, 8)
 
@@ -52,17 +60,17 @@ struct SettingsView: View {
 
             HStack {
                 if savedFlash {
-                    Label("已保存并实时生效", systemImage: "checkmark.circle.fill")
+                    Label(t("已保存并实时生效", "Saved and applied"), systemImage: "checkmark.circle.fill")
                         .font(.system(size: 11.5))
                         .foregroundStyle(.green)
                 }
                 Spacer()
-                Button("放弃更改") {
+                Button(t("放弃更改", "Discard")) {
                     draft = store.config
                 }
                 .disabled(draft == store.config)
 
-                Button("保存并应用") {
+                Button(t("保存并应用", "Save & Apply")) {
                     let needsRefresh =
                         draft.providers.map(\.id) != store.config.providers.map(\.id) ||
                         draft.servers.map(\.id) != store.config.servers.map(\.id) ||
@@ -79,7 +87,7 @@ struct SettingsView: View {
             .padding(.horizontal, 16)
             .padding(.vertical, 10)
         }
-        .frame(width: 600, height: 520)
+        .frame(width: 600, height: 540)
         .onChange(of: store.config) { _, newValue in
             draft = newValue
         }
@@ -89,26 +97,34 @@ struct SettingsView: View {
 
     private var generalTab: some View {
         Form {
-            Section("菜单栏模式") {
-                Picker("显示形态", selection: $draft.displayMode) {
+            Section(t("语言 / Language", "Language / 语言")) {
+                Picker(t("界面语言", "Interface Language"), selection: $draft.language) {
+                    ForEach(AppLanguage.allCases, id: \.self) { option in
+                        Text(option.displayName(in: lang)).tag(option)
+                    }
+                }
+            }
+
+            Section(t("菜单栏模式", "Menu Bar Mode")) {
+                Picker(t("显示形态", "Display Mode"), selection: $draft.displayMode) {
                     ForEach(DisplayMode.allCases, id: \.self) { mode in
-                        Text(mode.displayName).tag(mode)
+                        Text(mode.displayName(in: lang)).tag(mode)
                     }
                 }
                 .pickerStyle(.segmented)
 
                 if draft.displayMode == .merged {
-                    Picker("合并视觉样式", selection: $draft.compactStyle) {
+                    Picker(t("合并视觉样式", "Compact Style"), selection: $draft.compactStyle) {
                         ForEach(CompactStyle.allCases, id: \.self) { style in
-                            Text(style.displayName).tag(style)
+                            Text(style.displayName(in: lang)).tag(style)
                         }
                     }
 
                     if draft.compactStyle == .customTemplate {
-                        TextField("合并模式模板", text: $draft.mergedFormat)
+                        TextField(t("合并模式模板", "Merged Template"), text: $draft.mergedFormat)
                             .font(.system(.body, design: .monospaced))
                         HStack {
-                            Text("实时预览：")
+                            Text(t("实时预览：", "Preview: "))
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
                             Text(
@@ -126,20 +142,23 @@ struct SettingsView: View {
                 }
             }
 
-            Section("本机与系统菜单栏") {
-                Toggle("启用本机 Mac 监控（CPU / 内存 / 实时网速 / 磁盘读写）", isOn: $draft.localSystem.enabled)
-                Toggle("拆分为独立「系统与服务器」菜单栏（与 AI 用量分栏）", isOn: $draft.localSystem.separateMenuBar)
-                Toggle("在菜单栏常驻显示本机状态", isOn: $draft.localSystem.showInMenuBar)
+            Section(t("本机与系统菜单栏", "Local Mac & System Bar")) {
+                Toggle(t("启用本机 Mac 监控（CPU / 内存 / 实时网速 / 磁盘读写）", "Enable local Mac monitor (CPU / Memory / Network / Disk I/O)"), isOn: $draft.localSystem.enabled)
+                Toggle(t("拆分为独立「系统与服务器」菜单栏（与 AI 用量分栏）", "Use dedicated System & Server menu bar item"), isOn: $draft.localSystem.separateMenuBar)
+                Toggle(t("在菜单栏常驻显示本机状态", "Show local Mac stats in menu bar"), isOn: $draft.localSystem.showInMenuBar)
                     .disabled(!draft.localSystem.enabled || !draft.localSystem.separateMenuBar)
 
                 if draft.localSystem.enabled && draft.localSystem.separateMenuBar && draft.localSystem.showInMenuBar {
-                    Picker("系统栏显示形态", selection: $draft.localSystem.menuBarStyle) {
+                    Picker(t("系统栏显示形态", "System Bar Layout"), selection: $draft.localSystem.menuBarStyle) {
                         ForEach(SystemMenuBarStyle.allCases, id: \.self) { style in
-                            Text(style.displayName).tag(style)
+                            Text(style.displayName(in: lang)).tag(style)
                         }
                     }
                     Stepper(
-                        "本机后台刷新间隔：\(draft.localSystem.refreshIntervalSeconds) 秒（展开面板自动 1 秒）",
+                        t(
+                            "本机后台刷新间隔：\(draft.localSystem.refreshIntervalSeconds) 秒（展开面板自动 1 秒）",
+                            "Background refresh: \(draft.localSystem.refreshIntervalSeconds)s (1s live while popover is open)"
+                        ),
                         value: $draft.localSystem.refreshIntervalSeconds,
                         in: 1...10,
                         step: 1
@@ -147,25 +166,25 @@ struct SettingsView: View {
                 }
             }
 
-            Section("文字与数值") {
-                Toggle("显示已用百分比（关闭则显示剩余百分比）", isOn: $draft.showUsedPercent)
-                Toggle("使用等宽数字（防止数字跳动）", isOn: $draft.monospacedDigits)
+            Section(t("文字与数值", "Display & Thresholds")) {
+                Toggle(t("显示已用百分比（关闭则显示剩余百分比）", "Show used percentage (off shows remaining)"), isOn: $draft.showUsedPercent)
+                Toggle(t("使用等宽数字（防止数字跳动）", "Use monospaced digits (prevents layout jitter)"), isOn: $draft.monospacedDigits)
                 HStack {
-                    Text("菜单栏字号：\(Int(draft.fontSize)) pt")
+                    Text(t("菜单栏字号：\(Int(draft.fontSize)) pt", "Menu bar font size: \(Int(draft.fontSize)) pt"))
                     Slider(value: $draft.fontSize, in: 10...15, step: 1)
                 }
-                Stepper("低额度橙色预警阈值：\(draft.lowQuotaThreshold)%", value: $draft.lowQuotaThreshold, in: 5...50, step: 5)
-                Stepper("极低红色预警阈值：\(draft.criticalQuotaThreshold)%", value: $draft.criticalQuotaThreshold, in: 0...25, step: 5)
+                Stepper(t("低额度橙色预警阈值：\(draft.lowQuotaThreshold)%", "Low quota warning (orange): \(draft.lowQuotaThreshold)%"), value: $draft.lowQuotaThreshold, in: 5...50, step: 5)
+                Stepper(t("极低红色预警阈值：\(draft.criticalQuotaThreshold)%", "Critical quota alert (red): \(draft.criticalQuotaThreshold)%"), value: $draft.criticalQuotaThreshold, in: 0...25, step: 5)
             }
 
-            Section("刷新频率与启动") {
-                Stepper("AI 额度刷新间隔：\(draft.refreshIntervalSeconds) 秒", value: $draft.refreshIntervalSeconds, in: 60...900, step: 30)
+            Section(t("刷新频率与启动", "Refresh & Startup")) {
+                Stepper(t("AI 额度刷新间隔：\(draft.refreshIntervalSeconds) 秒", "AI quota refresh interval: \(draft.refreshIntervalSeconds)s"), value: $draft.refreshIntervalSeconds, in: 60...900, step: 30)
                 if store.config.hasExtraModulesConfigured || draft.hasExtraModulesConfigured {
-                    Stepper("VPN 状态刷新间隔：\(draft.vpnRefreshIntervalSeconds) 秒", value: $draft.vpnRefreshIntervalSeconds, in: 5...120, step: 5)
-                    Stepper("服务器状态刷新间隔：\(draft.serverRefreshIntervalSeconds) 秒", value: $draft.serverRefreshIntervalSeconds, in: 15...600, step: 15)
+                    Stepper(t("VPN 状态刷新间隔：\(draft.vpnRefreshIntervalSeconds) 秒", "VPN refresh interval: \(draft.vpnRefreshIntervalSeconds)s"), value: $draft.vpnRefreshIntervalSeconds, in: 5...120, step: 5)
+                    Stepper(t("服务器状态刷新间隔：\(draft.serverRefreshIntervalSeconds) 秒", "Server refresh interval: \(draft.serverRefreshIntervalSeconds)s"), value: $draft.serverRefreshIntervalSeconds, in: 15...600, step: 15)
                 }
                 Toggle(
-                    "登录时自动启动 PulsarBar",
+                    t("登录时自动启动 PulsarBar", "Launch PulsarBar at login"),
                     isOn: Binding(
                         get: { store.launchAtLogin },
                         set: { store.setLaunchAtLogin($0) }
@@ -191,10 +210,10 @@ struct SettingsView: View {
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
                             Spacer()
-                            Toggle("启用", isOn: $item.enabled)
+                            Toggle(t("启用", "Enabled"), isOn: $item.enabled)
                                 .toggleStyle(.switch)
                                 .controlSize(.small)
-                            Toggle("显示在菜单栏", isOn: $item.showInMenuBar)
+                            Toggle(t("显示在菜单栏", "Menu Bar"), isOn: $item.showInMenuBar)
                                 .toggleStyle(.switch)
                                 .controlSize(.small)
                                 .disabled(!item.enabled)
@@ -207,11 +226,11 @@ struct SettingsView: View {
                         }
 
                         HStack(spacing: 8) {
-                            Text("独立模板").font(.caption).foregroundStyle(.secondary).frame(width: 58, alignment: .leading)
+                            Text(t("独立模板", "Format")).font(.caption).foregroundStyle(.secondary).frame(width: 64, alignment: .leading)
                             TextField("{gemini_5h}% {gemini_w}%", text: $item.format)
                                 .font(.system(size: 12, design: .monospaced))
                                 .textFieldStyle(.roundedBorder)
-                            Text("预览：" + TemplateEngine.renderProvider(
+                            Text(t("预览：", "Preview: ") + TemplateEngine.renderProvider(
                                 template: item.format,
                                 snapshot: store.providerSnapshots[item.id],
                                 showUsed: draft.showUsedPercent,
@@ -225,7 +244,7 @@ struct SettingsView: View {
                         }
 
                         HStack(spacing: 8) {
-                            Text("合并片段").font(.caption).foregroundStyle(.secondary).frame(width: 58, alignment: .leading)
+                            Text(t("合并片段", "Segment")).font(.caption).foregroundStyle(.secondary).frame(width: 64, alignment: .leading)
                             TextField("A:{gemini_5h}%", text: $item.mergedSegment)
                                 .font(.system(size: 12, design: .monospaced))
                                 .textFieldStyle(.roundedBorder)
@@ -239,10 +258,10 @@ struct SettingsView: View {
                 Divider()
 
                 VStack(alignment: .leading, spacing: 8) {
-                    Text("添加 CodexBar 支持的 AI 提供商")
+                    Text(t("添加 CodexBar 支持的 AI 提供商", "Add an AI Provider Supported by CodexBar"))
                         .font(.subheadline.weight(.semibold))
                     HStack {
-                        Menu("常用预设") {
+                        Menu(t("常用预设", "Presets")) {
                             ForEach(Self.presetProviders, id: \.id) { preset in
                                 Button("\(preset.name) (\(preset.id))") {
                                     newProviderId = preset.id
@@ -250,11 +269,11 @@ struct SettingsView: View {
                                 }
                             }
                         }
-                        TextField("Provider ID (如 claude)", text: $newProviderId)
+                        TextField(t("Provider ID (如 claude)", "Provider ID (e.g. claude)"), text: $newProviderId)
                             .textFieldStyle(.roundedBorder)
-                        TextField("显示名称", text: $newProviderName)
+                        TextField(t("显示名称", "Display Name"), text: $newProviderName)
                             .textFieldStyle(.roundedBorder)
-                        Button("添加") {
+                        Button(t("添加", "Add")) {
                             let cleanId = newProviderId.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
                             let cleanName = newProviderName.trimmingCharacters(in: .whitespacesAndNewlines)
                             guard !cleanId.isEmpty, !draft.providers.contains(where: { $0.id == cleanId }) else { return }
@@ -287,21 +306,21 @@ struct SettingsView: View {
                         Label("Mihomo VPN", systemImage: "network")
                             .font(.headline)
                         Spacer()
-                        Toggle("启用", isOn: $draft.vpn.enabled)
+                        Toggle(t("启用", "Enabled"), isOn: $draft.vpn.enabled)
                             .toggleStyle(.switch)
                             .controlSize(.small)
-                        Toggle("显示在菜单栏", isOn: $draft.vpn.showInMenuBar)
+                        Toggle(t("显示在菜单栏", "Menu Bar"), isOn: $draft.vpn.showInMenuBar)
                             .toggleStyle(.switch)
                             .controlSize(.small)
                             .disabled(!draft.vpn.enabled)
                     }
 
                     HStack(spacing: 8) {
-                        Text("独立模板").font(.caption).foregroundStyle(.secondary).frame(width: 64, alignment: .leading)
+                        Text(t("独立模板", "Format")).font(.caption).foregroundStyle(.secondary).frame(width: 72, alignment: .leading)
                         TextField("{region_upper} {latency_ms}ms", text: $draft.vpn.format)
                             .font(.system(size: 12, design: .monospaced))
                             .textFieldStyle(.roundedBorder)
-                        Text("预览：" + TemplateEngine.renderVPN(template: draft.vpn.format, status: store.vpnStatus))
+                        Text(t("预览：", "Preview: ") + TemplateEngine.renderVPN(template: draft.vpn.format, status: store.vpnStatus))
                             .font(.system(size: 11.5, weight: .medium).monospacedDigit())
                             .padding(.horizontal, 8)
                             .padding(.vertical, 3)
@@ -310,14 +329,14 @@ struct SettingsView: View {
                     }
 
                     HStack(spacing: 8) {
-                        Text("合并片段").font(.caption).foregroundStyle(.secondary).frame(width: 64, alignment: .leading)
+                        Text(t("合并片段", "Segment")).font(.caption).foregroundStyle(.secondary).frame(width: 72, alignment: .leading)
                         TextField("{region_upper}", text: $draft.vpn.mergedSegment)
                             .font(.system(size: 12, design: .monospaced))
                             .textFieldStyle(.roundedBorder)
                     }
 
                     HStack(spacing: 8) {
-                        Text("安装目录").font(.caption).foregroundStyle(.secondary).frame(width: 64, alignment: .leading)
+                        Text(t("安装目录", "VPN Root")).font(.caption).foregroundStyle(.secondary).frame(width: 72, alignment: .leading)
                         TextField("~/opt/mihomo-vpn", text: $draft.vpn.mihomoRoot)
                             .font(.system(size: 12, design: .monospaced))
                             .textFieldStyle(.roundedBorder)
@@ -328,7 +347,7 @@ struct SettingsView: View {
                 .clipShape(RoundedRectangle(cornerRadius: 8))
 
                 VStack(alignment: .leading, spacing: 10) {
-                    Text("SSH 服务器监控").font(.headline)
+                    Text(t("SSH 服务器监控", "SSH Server Monitoring")).font(.headline)
 
                     ForEach($draft.servers) { $srv in
                         VStack(alignment: .leading, spacing: 8) {
@@ -339,10 +358,10 @@ struct SettingsView: View {
                                     .font(.caption)
                                     .foregroundStyle(.secondary)
                                 Spacer()
-                                Toggle("启用", isOn: $srv.enabled)
+                                Toggle(t("启用", "Enabled"), isOn: $srv.enabled)
                                     .toggleStyle(.switch)
                                     .controlSize(.small)
-                                Toggle("显示在菜单栏", isOn: $srv.showInMenuBar)
+                                Toggle(t("显示在菜单栏", "Menu Bar"), isOn: $srv.showInMenuBar)
                                     .toggleStyle(.switch)
                                     .controlSize(.small)
                                     .disabled(!srv.enabled)
@@ -355,11 +374,11 @@ struct SettingsView: View {
                             }
 
                             HStack(spacing: 8) {
-                                Text("独立模板").font(.caption).foregroundStyle(.secondary).frame(width: 64, alignment: .leading)
+                                Text(t("独立模板", "Format")).font(.caption).foregroundStyle(.secondary).frame(width: 72, alignment: .leading)
                                 TextField("SRV {load1}", text: $srv.format)
                                     .font(.system(size: 12, design: .monospaced))
                                     .textFieldStyle(.roundedBorder)
-                                Text("预览：" + TemplateEngine.renderServer(
+                                Text(t("预览：", "Preview: ") + TemplateEngine.renderServer(
                                     template: srv.format,
                                     status: store.serverSnapshots[srv.id],
                                     name: srv.name
@@ -372,9 +391,9 @@ struct SettingsView: View {
                             }
 
                             HStack(spacing: 8) {
-                                Text("磁盘路径").font(.caption).foregroundStyle(.secondary).frame(width: 64, alignment: .leading)
+                                Text(t("磁盘路径", "Disk Path")).font(.caption).foregroundStyle(.secondary).frame(width: 72, alignment: .leading)
                                 TextField(
-                                    "可选，如 /data",
+                                    t("可选，如 /data", "Optional, e.g. /data"),
                                     text: Binding(
                                         get: { srv.diskPath ?? "" },
                                         set: { srv.diskPath = $0.isEmpty ? nil : $0 }
@@ -385,9 +404,9 @@ struct SettingsView: View {
                             }
 
                             HStack(spacing: 8) {
-                                Text("远程 VPN").font(.caption).foregroundStyle(.secondary).frame(width: 64, alignment: .leading)
+                                Text(t("远程 VPN", "Remote VPN")).font(.caption).foregroundStyle(.secondary).frame(width: 72, alignment: .leading)
                                 TextField(
-                                    "可选，如 /home/user/opt/mihomo-vpn",
+                                    t("可选，如 /home/user/opt/mihomo-vpn", "Optional, e.g. /home/user/opt/mihomo-vpn"),
                                     text: Binding(
                                         get: { srv.mihomoRoot ?? "" },
                                         set: { srv.mihomoRoot = $0.isEmpty ? nil : $0 }
@@ -403,9 +422,9 @@ struct SettingsView: View {
                     }
 
                     HStack {
-                        TextField("新增 SSH Host 别名（来自 ~/.ssh/config）", text: $newServerHost)
+                        TextField(t("新增 SSH Host 别名（来自 ~/.ssh/config）", "Add SSH host alias (from ~/.ssh/config)"), text: $newServerHost)
                             .textFieldStyle(.roundedBorder)
-                        Button("添加服务器") {
+                        Button(t("添加服务器", "Add Server")) {
                             let host = newServerHost.trimmingCharacters(in: .whitespacesAndNewlines)
                             guard !host.isEmpty else { return }
                             let id = host.lowercased()
@@ -438,7 +457,7 @@ struct SettingsView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 12) {
                 VStack(alignment: .leading, spacing: 8) {
-                    Text("配置文件路径（支持任意编辑器修改，保存后自动热重载）")
+                    Text(t("配置文件路径（支持任意编辑器修改，保存后自动热重载）", "Configuration file (edit in any editor for instant hot reload)"))
                         .font(.subheadline.weight(.semibold))
                     Text(ConfigStorage.configFileURL.path)
                         .font(.system(size: 12, design: .monospaced))
@@ -449,14 +468,14 @@ struct SettingsView: View {
                         .clipShape(RoundedRectangle(cornerRadius: 6))
 
                     HStack(spacing: 10) {
-                        Button("在默认编辑器打开") { store.openConfigInEditor() }
-                        Button("在 Finder 中显示") { store.revealConfigInFinder() }
-                        Button("立即重新加载") {
+                        Button(t("在默认编辑器打开", "Open in Editor")) { store.openConfigInEditor() }
+                        Button(t("在 Finder 中显示", "Reveal in Finder")) { store.revealConfigInFinder() }
+                        Button(t("立即重新加载", "Reload Now")) {
                             store.reloadConfigFromDisk()
                             draft = store.config
                         }
                         Spacer()
-                        Button("恢复默认配置", role: .destructive) {
+                        Button(t("恢复默认配置", "Reset Defaults"), role: .destructive) {
                             store.resetDefaultConfig()
                             draft = store.config
                         }
@@ -466,33 +485,33 @@ struct SettingsView: View {
                 Divider()
 
                 VStack(alignment: .leading, spacing: 6) {
-                    Text("模板变量速查")
+                    Text(t("模板变量速查", "Template Variables"))
                         .font(.subheadline.weight(.semibold))
 
-                    variableGroup("Antigravity 专用变量", items: [
+                    variableGroup(t("Antigravity 专用变量", "Antigravity Variables"), items: [
                         "{gemini_5h}", "{gemini_w}", "{claude_5h}", "{claude_w}",
                         "{gemini_5h_reset}", "{gemini_w_reset}", "{claude_5h_reset}", "{claude_w_reset}",
                     ])
 
-                    variableGroup("通用 AI Provider 变量（Codex / Claude / Cursor 等）", items: [
+                    variableGroup(t("通用 AI Provider 变量（Codex / Claude / Cursor 等）", "Generic AI Provider Variables (Codex / Claude / Cursor, etc.)"), items: [
                         "{session}", "{weekly}", "{primary}", "{secondary}",
                         "{session_reset}", "{weekly_reset}", "{plan}",
                     ])
 
                     if store.config.hasExtraModulesConfigured || draft.hasExtraModulesConfigured {
-                        variableGroup("Mihomo VPN 变量", items: [
+                        variableGroup(t("Mihomo VPN 变量", "Mihomo VPN Variables"), items: [
                             "{region_upper}", "{region}", "{node_short}", "{node}",
                             "{latency_ms}", "{proxy}", "{health_icon}",
                         ])
 
-                        variableGroup("SSH 服务器变量", items: [
+                        variableGroup(t("SSH 服务器变量", "SSH Server Variables"), items: [
                             "{name}", "{load1}", "{load5}", "{cores}", "{cpu_pct}",
                             "{mem_used_gb}", "{mem_total_gb}", "{mem_pct}", "{disk_pct}", "{disk_avail}", "{my_procs}",
                         ])
                     }
 
-                    variableGroup("合并模式 mergedFormat 变量", items: [
-                        "{antigravity}", "{codex}", "（以及你配置的任意 provider id）",
+                    variableGroup(t("合并模式 mergedFormat 变量", "Merged Format Variables"), items: [
+                        "{antigravity}", "{codex}", t("（以及你配置的任意 provider id）", "(plus any configured provider id)"),
                     ])
                 }
             }

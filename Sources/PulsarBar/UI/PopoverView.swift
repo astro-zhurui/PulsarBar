@@ -29,10 +29,12 @@ struct PopoverView: View {
             if needsScrolling {
                 ScrollView {
                     cardsStack
+                        .id(lang)
                 }
                 .frame(maxHeight: 680)
             } else {
                 cardsStack
+                    .id(lang)
             }
 
             Divider()
@@ -99,13 +101,21 @@ struct PopoverView: View {
         .padding(10)
     }
 
+    private var lang: ResolvedLanguage {
+        store.config.language.resolved
+    }
+
+    private func t(_ zh: String, _ en: String) -> String {
+        L10n.text(zh, en, in: lang)
+    }
+
     private var headerBar: some View {
         HStack(spacing: 7) {
             Image(nsImage: NSApp.applicationIconImage)
                 .resizable()
                 .interpolation(.high)
                 .frame(width: 18, height: 18)
-            Text(store.config.usesSeparateSystemMenuBar ? "PulsarBar · 用量" : "PulsarBar")
+            Text(store.config.usesSeparateSystemMenuBar ? t("PulsarBar · 用量", "PulsarBar · Usage") : "PulsarBar")
                 .font(.system(size: 13, weight: .semibold))
 
             Spacer()
@@ -116,7 +126,7 @@ struct PopoverView: View {
                         store.setCompactStyle(style)
                     } label: {
                         HStack {
-                            Text(style.displayName)
+                            Text(style.displayName(in: lang))
                             if store.config.displayMode == .merged && store.config.compactStyle == style {
                                 Image(systemName: "checkmark")
                             }
@@ -128,14 +138,14 @@ struct PopoverView: View {
                     store.setSeparateMode()
                 } label: {
                     HStack {
-                        Text("独立图标模式")
+                        Text(t("独立图标模式", "Separate Items Mode"))
                         if store.config.displayMode == .separate {
                             Image(systemName: "checkmark")
                         }
                     }
                 }
             } label: {
-                Text(store.config.displayMode == .merged ? store.config.compactStyle.shortLabel : "独立图标")
+                Text(store.config.displayMode == .merged ? store.config.compactStyle.shortLabel(in: lang) : t("独立图标", "Separate"))
                     .font(.system(size: 11, weight: .medium))
                     .padding(.horizontal, 7)
                     .padding(.vertical, 2)
@@ -144,7 +154,7 @@ struct PopoverView: View {
             }
             .menuStyle(.borderlessButton)
             .fixedSize()
-            .help("一键切换菜单栏视觉样式")
+            .help(t("一键切换菜单栏视觉样式", "Switch menu bar layout style"))
 
             Button(action: { store.refreshAll() }) {
                 if store.isRefreshingProviders || store.isRefreshingVPN || store.isRefreshingServers {
@@ -157,14 +167,14 @@ struct PopoverView: View {
                 }
             }
             .buttonStyle(.plain)
-            .help("立即刷新全部状态")
+            .help(t("立即刷新全部状态", "Refresh all status now"))
 
             Button(action: onOpenSettings) {
                 Image(systemName: "gearshape")
                     .font(.system(size: 12, weight: .medium))
             }
             .buttonStyle(.plain)
-            .help("打开偏好设置")
+            .help(t("打开偏好设置", "Open Preferences"))
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 9)
@@ -182,7 +192,7 @@ struct PopoverView: View {
             Text("·")
                 .foregroundStyle(.tertiary)
 
-            Button("设置") {
+            Button(t("设置", "Settings")) {
                 onOpenSettings()
             }
             .buttonStyle(.plain)
@@ -191,7 +201,7 @@ struct PopoverView: View {
 
             Spacer()
 
-            Button("退出") {
+            Button(t("退出", "Quit")) {
                 NSApp.terminate(nil)
             }
             .buttonStyle(.plain)
@@ -212,7 +222,7 @@ struct PopoverView: View {
                 .foregroundStyle(.primary)
                 .lineLimit(3)
             Spacer()
-            Button("修复") { store.openConfigInEditor() }
+            Button(t("修复", "Fix")) { store.openConfigInEditor() }
                 .font(.system(size: 11))
         }
         .padding(8)
@@ -240,10 +250,12 @@ struct SystemPopoverView: View {
             if needsScrolling {
                 ScrollView {
                     cardsStack
+                        .id(lang)
                 }
                 .frame(maxHeight: 680)
             } else {
                 cardsStack
+                    .id(lang)
             }
 
             Divider()
@@ -272,7 +284,7 @@ struct SystemPopoverView: View {
             }
 
             if !store.config.localSystem.enabled && store.config.servers.filter(\.enabled).isEmpty {
-                Text("尚未启用本机或服务器监控，可在偏好设置中开启。")
+                Text(t("尚未启用本机或服务器监控，可在偏好设置中开启。", "Local Mac and server monitoring are disabled. Enable them in Preferences."))
                     .font(.system(size: 11))
                     .foregroundStyle(.secondary)
                     .padding(.vertical, 12)
@@ -281,13 +293,21 @@ struct SystemPopoverView: View {
         .padding(10)
     }
 
+    private var lang: ResolvedLanguage {
+        store.config.language.resolved
+    }
+
+    private func t(_ zh: String, _ en: String) -> String {
+        L10n.text(zh, en, in: lang)
+    }
+
     private var headerBar: some View {
         HStack(spacing: 7) {
             Image(nsImage: NSApp.applicationIconImage)
                 .resizable()
                 .interpolation(.high)
                 .frame(width: 18, height: 18)
-            Text("PulsarBar · 系统")
+            Text(t("PulsarBar · 系统", "PulsarBar · System"))
                 .font(.system(size: 13, weight: .semibold))
 
             if store.isSystemPopoverVisible {
@@ -298,7 +318,7 @@ struct SystemPopoverView: View {
                     .background(Color.cyan.opacity(0.16))
                     .foregroundStyle(.cyan)
                     .clipShape(Capsule())
-                    .help("面板展开中：本机与服务器每秒实时刷新")
+                    .help(t("面板展开中：本机与服务器每秒实时刷新", "Popover open: 1-second live telemetry"))
             }
 
             Spacer()
@@ -309,7 +329,7 @@ struct SystemPopoverView: View {
                         store.setSystemMenuBarStyle(style)
                     } label: {
                         HStack {
-                            Text(style.displayName)
+                            Text(style.displayName(in: lang))
                             if store.config.localSystem.menuBarStyle == style {
                                 Image(systemName: "checkmark")
                             }
@@ -317,7 +337,7 @@ struct SystemPopoverView: View {
                     }
                 }
             } label: {
-                Text(store.config.localSystem.menuBarStyle.shortLabel)
+                Text(store.config.localSystem.menuBarStyle.shortLabel(in: lang))
                     .font(.system(size: 11, weight: .medium))
                     .padding(.horizontal, 7)
                     .padding(.vertical, 2)
@@ -326,7 +346,7 @@ struct SystemPopoverView: View {
             }
             .menuStyle(.borderlessButton)
             .fixedSize()
-            .help("一键切换系统监控菜单栏显示样式")
+            .help(t("一键切换系统监控菜单栏显示样式", "Switch system menu bar style"))
 
             Button(action: { store.refreshSystemAll() }) {
                 if store.isRefreshingServers {
@@ -339,14 +359,14 @@ struct SystemPopoverView: View {
                 }
             }
             .buttonStyle(.plain)
-            .help("立即刷新本机与服务器状态")
+            .help(t("立即刷新本机与服务器状态", "Refresh Mac and servers now"))
 
             Button(action: onOpenSettings) {
                 Image(systemName: "gearshape")
                     .font(.system(size: 12, weight: .medium))
             }
             .buttonStyle(.plain)
-            .help("打开偏好设置")
+            .help(t("打开偏好设置", "Open Preferences"))
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 9)
@@ -354,7 +374,7 @@ struct SystemPopoverView: View {
 
     private var footerBar: some View {
         HStack(spacing: 10) {
-            Button("活动监视器") {
+            Button(t("活动监视器", "Activity Monitor")) {
                 store.openActivityMonitor()
             }
             .buttonStyle(.plain)
@@ -374,7 +394,7 @@ struct SystemPopoverView: View {
             Text("·")
                 .foregroundStyle(.tertiary)
 
-            Button("设置") {
+            Button(t("设置", "Settings")) {
                 onOpenSettings()
             }
             .buttonStyle(.plain)
@@ -383,7 +403,7 @@ struct SystemPopoverView: View {
 
             Spacer()
 
-            Button("退出") {
+            Button(t("退出", "Quit")) {
                 NSApp.terminate(nil)
             }
             .buttonStyle(.plain)
@@ -407,24 +427,27 @@ private struct LocalMacCardView: View {
                 Circle()
                     .fill(Color.green)
                     .frame(width: 8, height: 8)
-                    .help("本机原生采集：面板打开每秒刷新，关闭按设定间隔更新菜单栏")
+                    .help(L10n.text("本机原生采集：面板打开每秒刷新，关闭按设定间隔更新菜单栏", "Native telemetry: 1s live while open, background interval when closed"))
                 Text("Mac")
                     .font(.system(size: 12.5, weight: .semibold))
                     .lineLimit(1)
                 if let snap = snapshot {
-                    Text("\(snap.chipName) · \(snap.cores) 核 · \(snap.memTotalGBText)G")
+                    Text(L10n.text(
+                        "\(snap.chipName) · \(snap.cores) 核 · \(snap.memTotalGBText)G",
+                        "\(snap.chipName) · \(snap.cores) Cores · \(snap.memTotalGBText)G"
+                    ))
                         .font(.system(size: 10))
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
                         .truncationMode(.tail)
                 }
                 Spacer(minLength: 4)
-                Button("监视器", action: onOpenActivityMonitor)
+                Button(L10n.text("监视器", "Monitor"), action: onOpenActivityMonitor)
                     .font(.system(size: 10.5))
                     .buttonStyle(.bordered)
                     .controlSize(.mini)
                     .fixedSize(horizontal: true, vertical: false)
-                    .help("打开 macOS 活动监视器")
+                    .help(L10n.text("打开 macOS 活动监视器", "Open macOS Activity Monitor"))
             }
 
             if let snap = snapshot {
@@ -435,7 +458,7 @@ private struct LocalMacCardView: View {
 
                 HStack(spacing: 6) {
                     telemetryTile(
-                        title: "实时网络",
+                        title: L10n.text("实时网络", "Network"),
                         badge: snap.netInterfaceName,
                         primaryHistory: snap.netDownHistory,
                         secondaryHistory: snap.netUpHistory,
@@ -451,10 +474,13 @@ private struct LocalMacCardView: View {
                         row2Active: snap.netUpBytesPerSec >= 10_000,
                         row2Color: .purple
                     )
-                    .help("物理网卡 \(snap.netInterfaceName) 实时吞吐（已排除 utun/lo 防 VPN 重复计数）\n下行：\(ByteRateFormatter.popoverFull(snap.netDownBytesPerSec))\n上行：\(ByteRateFormatter.popoverFull(snap.netUpBytesPerSec))")
+                    .help(L10n.text(
+                        "物理网卡 \(snap.netInterfaceName) 实时吞吐（已排除 utun/lo 防 VPN 重复计数）\n下行：\(ByteRateFormatter.popoverFull(snap.netDownBytesPerSec))\n上行：\(ByteRateFormatter.popoverFull(snap.netUpBytesPerSec))",
+                        "Physical NIC \(snap.netInterfaceName) throughput (excludes utun/lo)\nDown: \(ByteRateFormatter.popoverFull(snap.netDownBytesPerSec))\nUp: \(ByteRateFormatter.popoverFull(snap.netUpBytesPerSec))"
+                    ))
 
                     telemetryTile(
-                        title: "磁盘读写",
+                        title: L10n.text("磁盘读写", "Disk I/O"),
                         badge: "NVMe",
                         primaryHistory: snap.diskWriteHistory,
                         secondaryHistory: snap.diskReadHistory,
@@ -470,7 +496,10 @@ private struct LocalMacCardView: View {
                         row2Active: snap.diskWriteBytesPerSec >= 50_000,
                         row2Color: .orange
                     )
-                    .help("块存储设备实时读写吞吐（IOKit）\n读取：\(ByteRateFormatter.popoverFull(snap.diskReadBytesPerSec))\n写入：\(ByteRateFormatter.popoverFull(snap.diskWriteBytesPerSec))")
+                    .help(L10n.text(
+                        "块存储设备实时读写吞吐（IOKit）\n读取：\(ByteRateFormatter.popoverFull(snap.diskReadBytesPerSec))\n写入：\(ByteRateFormatter.popoverFull(snap.diskWriteBytesPerSec))",
+                        "Block storage live I/O (IOKit)\nRead: \(ByteRateFormatter.popoverFull(snap.diskReadBytesPerSec))\nWrite: \(ByteRateFormatter.popoverFull(snap.diskWriteBytesPerSec))"
+                    ))
                 }
 
                 Divider()
@@ -478,7 +507,7 @@ private struct LocalMacCardView: View {
 
                 HStack(spacing: 8) {
                     if let diskPct = snap.diskUsedPercent, let avail = snap.diskAvail {
-                        Text("磁盘 \(diskPct)%（余 \(avail)）")
+                        Text(L10n.text("磁盘 \(diskPct)%（余 \(avail)）", "Disk \(diskPct)% (\(avail) free)"))
                             .font(.system(size: 10).monospacedDigit())
                             .foregroundStyle(diskPct >= 90 ? Color.orange : Color.secondary)
                     }
@@ -500,7 +529,7 @@ private struct LocalMacCardView: View {
             } else {
                 HStack(spacing: 6) {
                     ProgressView().controlSize(.small)
-                    Text("正在采集本机状态…")
+                    Text(L10n.text("正在采集本机状态…", "Sampling local Mac…"))
                         .font(.system(size: 11))
                         .foregroundStyle(.secondary)
                 }
@@ -671,10 +700,16 @@ private struct LocalMacCardView: View {
 
     private func cpuTooltip(snap: LocalSystemSnapshot) -> String {
         var parts = [
-            String(format: "用户态 %.1f%% · 内核态 %.1f%%", snap.cpuUserPercent, snap.cpuSysPercent),
+            L10n.text(
+                String(format: "用户态 %.1f%% · 内核态 %.1f%%", snap.cpuUserPercent, snap.cpuSysPercent),
+                String(format: "User %.1f%% · System %.1f%%", snap.cpuUserPercent, snap.cpuSysPercent)
+            ),
         ]
         if let l1 = snap.load1, let l5 = snap.load5, let l15 = snap.load15 {
-            parts.append(String(format: "负载 %.2f / %.2f / %.2f", l1, l5, l15))
+            parts.append(L10n.text(
+                String(format: "负载 %.2f / %.2f / %.2f", l1, l5, l15),
+                String(format: "Load %.2f / %.2f / %.2f", l1, l5, l15)
+            ))
         }
         return parts.joined(separator: "\n")
     }
@@ -684,7 +719,10 @@ private struct LocalMacCardView: View {
         let app = LocalSystemSnapshot.formatGB(snap.memAppBytes)
         let wired = LocalSystemSnapshot.formatGB(snap.memWiredBytes)
         let comp = LocalSystemSnapshot.formatGB(snap.memCompressedBytes)
-        return "已用内存：\(used) / \(snap.memTotalGBText) GB（\(snap.memPercent)%）\nApp \(app)G · 联动 \(wired)G · 压缩 \(comp)G\nSwap \(snap.swapUsedGBText) · 内存压力：\(snap.memoryPressure.localizedLabel)"
+        return L10n.text(
+            "已用内存：\(used) / \(snap.memTotalGBText) GB（\(snap.memPercent)%）\nApp \(app)G · 联动 \(wired)G · 压缩 \(comp)G\nSwap \(snap.swapUsedGBText) · 内存压力：\(snap.memoryPressure.localizedLabel)",
+            "Memory Used: \(used) / \(snap.memTotalGBText) GB (\(snap.memPercent)%)\nApp \(app)G · Wired \(wired)G · Compressed \(comp)G\nSwap \(snap.swapUsedGBText) · Pressure: \(snap.memoryPressure.localizedLabel)"
+        )
     }
 }
 
@@ -817,7 +855,7 @@ private struct ProviderCardView: View {
                     }
                 }
                 if let err = snapshot.error {
-                    Text("上次刷新异常：\(err)")
+                    Text(L10n.text("上次刷新异常：\(err)", "Last refresh error: \(err)"))
                         .font(.system(size: 10))
                         .foregroundStyle(.orange)
                         .lineLimit(2)
@@ -830,7 +868,7 @@ private struct ProviderCardView: View {
             } else {
                 HStack(spacing: 6) {
                     ProgressView().controlSize(.small)
-                    Text("正在查询额度…")
+                    Text(L10n.text("正在查询额度…", "Fetching quota…"))
                         .font(.system(size: 11))
                         .foregroundStyle(.secondary)
                 }
@@ -859,27 +897,27 @@ private struct ProviderCardView: View {
         }
         var rows: [QuotaRow] = []
         if let p = snapshot.primary {
-            let label = p.windowMinutes == 300 ? "5 小时会话" : localizeWindowTitle(snapshot.primaryLabel)
+            let label = p.windowMinutes == 300 ? L10n.text("5 小时会话", "5h Session") : localizeWindowTitle(snapshot.primaryLabel)
             rows.append(QuotaRow(id: "primary", title: label, window: p))
         }
         if let s = snapshot.secondary {
-            let label = s.windowMinutes == 10080 ? "每周额度" : localizeWindowTitle(snapshot.secondaryLabel)
+            let label = s.windowMinutes == 10080 ? L10n.text("每周额度", "Weekly") : localizeWindowTitle(snapshot.secondaryLabel)
             rows.append(QuotaRow(id: "secondary", title: label, window: s))
         }
         if let t = snapshot.tertiary {
-            rows.append(QuotaRow(id: "tertiary", title: "附加额度", window: t))
+            rows.append(QuotaRow(id: "tertiary", title: L10n.text("附加额度", "Extra"), window: t))
         }
         return rows
     }
 
     private func localizeWindowTitle(_ raw: String) -> String {
         switch raw {
-        case "Gemini 5-hour": return "Gemini 5 小时"
-        case "Gemini weekly": return "Gemini 每周"
-        case "Claude/GPT 5-hour": return "Claude 5 小时"
-        case "Claude/GPT weekly": return "Claude 每周"
-        case "Session": return "会话额度"
-        case "Weekly": return "每周额度"
+        case "Gemini 5-hour": return L10n.text("Gemini 5 小时", "Gemini 5h")
+        case "Gemini weekly": return L10n.text("Gemini 每周", "Gemini Weekly")
+        case "Claude/GPT 5-hour": return L10n.text("Claude 5 小时", "Claude 5h")
+        case "Claude/GPT weekly": return L10n.text("Claude 每周", "Claude Weekly")
+        case "Session": return L10n.text("会话额度", "Session")
+        case "Weekly": return L10n.text("每周额度", "Weekly")
         default: return raw
         }
     }
@@ -904,11 +942,11 @@ private struct QuotaBarRow: View {
                     .foregroundStyle(.primary)
                 Spacer()
                 if !countdown.isEmpty {
-                    Text("\(countdown) 重置")
+                    Text(L10n.text("\(countdown) 重置", "Resets in \(countdown)"))
                         .font(.system(size: 10).monospacedDigit())
                         .foregroundStyle(.secondary)
                 }
-                Text("\(Int(displayed.rounded()))%\(config.showUsedPercent ? " 已用" : "")")
+                Text("\(Int(displayed.rounded()))%\(config.showUsedPercent ? L10n.text(" 已用", " used") : "")")
                     .font(.system(size: 11, weight: .semibold).monospacedDigit())
                     .foregroundStyle(barColor)
                     .frame(minWidth: 34, alignment: .trailing)
@@ -968,7 +1006,7 @@ private struct VPNCardView: View {
                 HStack(spacing: 4) {
                     Button(action: onRestart) {
                         ZStack {
-                            Text("重启")
+                            Text(L10n.text("重启", "Restart"))
                                 .opacity(isBusy ? 0 : 1)
                             if isBusy {
                                 ProgressView()
@@ -983,14 +1021,16 @@ private struct VPNCardView: View {
                     .controlSize(.mini)
                     .fixedSize(horizontal: true, vertical: false)
                     .disabled(isBusy)
-                    .help(isBusy ? "正在重启并扫描当前地区最优节点…" : "重启 VPN 并重新扫描当前地区最优节点")
+                    .help(isBusy
+                        ? L10n.text("正在重启并扫描当前地区最优节点…", "Restarting and scanning fastest node…")
+                        : L10n.text("重启 VPN 并重新扫描当前地区最优节点", "Restart VPN and rescan fastest node"))
 
-                    Button("打开 vpn", action: onOpenTerminal)
+                    Button(L10n.text("打开 vpn", "Open vpn"), action: onOpenTerminal)
                         .font(.system(size: 10.5))
                         .buttonStyle(.bordered)
                         .controlSize(.mini)
                         .fixedSize(horizontal: true, vertical: false)
-                        .help("优先在 iTerm2 中打开 vpn 交互面板（未安装时使用终端）")
+                        .help(L10n.text("优先在 iTerm2 中打开 vpn 交互面板（未安装时使用终端）", "Open interactive vpn console in iTerm2 (falls back to Terminal)"))
                 }
             }
 
@@ -1000,7 +1040,7 @@ private struct VPNCardView: View {
                         .controlSize(.mini)
                         .scaleEffect(0.75)
                         .frame(width: 12, height: 12)
-                    Text(status?.isTransitioning == true ? (status?.localizedStatusText ?? "正在重启并重扫节点…") : "正在重启并重扫节点…")
+                    Text(status?.isTransitioning == true ? (status?.localizedStatusText ?? L10n.text("正在重启并重扫节点…", "Restarting & scanning nodes…")) : L10n.text("正在重启并重扫节点…", "Restarting & scanning nodes…"))
                         .font(.system(size: 11))
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
@@ -1022,28 +1062,34 @@ private struct VPNCardView: View {
                 }
 
                 HStack(spacing: 10) {
-                    Label(status.systemProxy ? "系统代理 开" : "系统代理 关", systemImage: "globe")
+                    Label(
+                        status.systemProxy ? L10n.text("系统代理 开", "Proxy On") : L10n.text("系统代理 关", "Proxy Off"),
+                        systemImage: "globe"
+                    )
                         .font(.system(size: 10))
                         .foregroundStyle(status.systemProxy ? Color.secondary : Color.orange)
                     if status.isHealthPending {
-                        Label("链路检测中", systemImage: "clock")
+                        Label(L10n.text("链路检测中", "Checking"), systemImage: "clock")
                             .font(.system(size: 10))
                             .foregroundStyle(Color.secondary)
                     } else {
-                        Label(status.isHealthy ? "链路健康" : "检测异常", systemImage: status.isHealthy ? "checkmark.circle" : "exclamationmark.circle")
+                        Label(
+                            status.isHealthy ? L10n.text("链路健康", "Healthy") : L10n.text("检测异常", "Unhealthy"),
+                            systemImage: status.isHealthy ? "checkmark.circle" : "exclamationmark.circle"
+                        )
                             .font(.system(size: 10))
                             .foregroundStyle(status.isHealthy ? Color.secondary : Color.orange)
                     }
                     Spacer()
                 }
             } else {
-                Text(status?.localizedStatusText ?? "未连接（后台未运行）")
+                Text(status?.localizedStatusText ?? L10n.text("未连接（后台未运行）", "Disconnected (daemon stopped)"))
                     .font(.system(size: 11))
                     .foregroundStyle(.secondary)
             }
 
             if let actionError, !actionError.isEmpty {
-                Text("重启失败：\(actionError)")
+                Text(L10n.text("重启失败：\(actionError)", "Restart failed: \(actionError)"))
                     .font(.system(size: 10))
                     .foregroundStyle(.orange)
                     .lineLimit(2)
@@ -1108,7 +1154,7 @@ private struct RemoteVPNCardView: View {
                 HStack(spacing: 4) {
                     Button(action: onRestart) {
                         ZStack {
-                            Text("重启")
+                            Text(L10n.text("重启", "Restart"))
                                 .opacity(isRestarting ? 0 : 1)
                             if isRestarting {
                                 ProgressView()
@@ -1123,14 +1169,16 @@ private struct RemoteVPNCardView: View {
                     .controlSize(.mini)
                     .fixedSize(horizontal: true, vertical: false)
                     .disabled(!canRestart)
-                    .help(isRestarting ? "正在重启并扫描当前地区最优节点…" : "重启远程 VPN 并重新扫描当前地区最优节点")
+                    .help(isRestarting
+                        ? L10n.text("正在重启并扫描当前地区最优节点…", "Restarting and scanning fastest node…")
+                        : L10n.text("重启远程 VPN 并重新扫描当前地区最优节点", "Restart remote VPN and rescan fastest node"))
 
-                    Button("打开 vpn", action: onOpenTerminal)
+                    Button(L10n.text("打开 vpn", "Open vpn"), action: onOpenTerminal)
                         .font(.system(size: 10.5))
                         .buttonStyle(.bordered)
                         .controlSize(.mini)
                         .fixedSize(horizontal: true, vertical: false)
-                        .help("优先在 iTerm2 中通过 SSH 打开远程 vpn 交互面板（未安装时使用终端）")
+                        .help(L10n.text("优先在 iTerm2 中通过 SSH 打开远程 vpn 交互面板（未安装时使用终端）", "Open remote vpn console over SSH in iTerm2 (falls back to Terminal)"))
                 }
             }
 
@@ -1140,13 +1188,13 @@ private struct RemoteVPNCardView: View {
                         .controlSize(.mini)
                         .scaleEffect(0.75)
                         .frame(width: 12, height: 12)
-                    Text("正在重启并重扫节点…")
+                    Text(L10n.text("正在重启并重扫节点…", "Restarting & scanning nodes…"))
                         .font(.system(size: 11))
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
                 }
             } else if let serverStatus, !serverStatus.isOnline {
-                Text("服务器离线（\(serverStatus.error ?? "不可达")）")
+                Text(L10n.text("服务器离线（\(serverStatus.error ?? "不可达")）", "Server offline (\(serverStatus.error ?? "unreachable"))"))
                     .font(.system(size: 11))
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
@@ -1169,14 +1217,16 @@ private struct RemoteVPNCardView: View {
 
                     HStack(spacing: 10) {
                         Label(
-                            vpn.autoEnabled ? (vpn.paused ? "自动守护 已暂停" : "自动守护 开") : "自动守护 关",
+                            vpn.autoEnabled
+                                ? (vpn.paused ? L10n.text("自动守护 已暂停", "Auto Paused") : L10n.text("自动守护 开", "Auto On"))
+                                : L10n.text("自动守护 关", "Auto Off"),
                             systemImage: "shield"
                         )
                         .font(.system(size: 10))
                         .foregroundStyle(vpn.paused ? Color.orange : Color.secondary)
 
                         Label(
-                            vpn.isHealthy ? "链路健康" : "检测异常",
+                            vpn.isHealthy ? L10n.text("链路健康", "Healthy") : L10n.text("检测异常", "Unhealthy"),
                             systemImage: vpn.isHealthy ? "checkmark.circle" : "exclamationmark.circle"
                         )
                         .font(.system(size: 10))
@@ -1184,18 +1234,20 @@ private struct RemoteVPNCardView: View {
                         Spacer()
                     }
                 } else {
-                    Text(vpn.manualStop ? "已手动停止（mihomo.service 未运行）" : "未连接（mihomo.service 未运行）")
+                    Text(vpn.manualStop
+                        ? L10n.text("已手动停止（mihomo.service 未运行）", "Stopped manually (mihomo.service inactive)")
+                        : L10n.text("未连接（mihomo.service 未运行）", "Disconnected (mihomo.service inactive)"))
                         .font(.system(size: 11))
                         .foregroundStyle(.secondary)
                 }
             } else {
-                Text("正在查询远程 VPN 状态…")
+                Text(L10n.text("正在查询远程 VPN 状态…", "Querying remote VPN…"))
                     .font(.system(size: 11))
                     .foregroundStyle(.secondary)
             }
 
             if let actionError, !actionError.isEmpty {
-                Text("重启失败：\(actionError)")
+                Text(L10n.text("重启失败：\(actionError)", "Restart failed: \(actionError)"))
                     .font(.system(size: 10))
                     .foregroundStyle(.orange)
                     .lineLimit(2)
@@ -1236,7 +1288,9 @@ private struct ServerCardView: View {
                 Circle()
                     .fill(status?.isOnline == true ? Color.green : Color.gray)
                     .frame(width: 8, height: 8)
-                    .help(isLiveStreaming ? "面板打开中：每秒实时刷新（关闭后恢复每分钟刷新）" : "后台每分钟刷新（打开面板后自动切换每秒刷新）")
+                    .help(isLiveStreaming
+                        ? L10n.text("面板打开中：每秒实时刷新（关闭后恢复每分钟刷新）", "Popover open: 1s live stream (reverts to 60s when closed)")
+                        : L10n.text("后台每分钟刷新（打开面板后自动切换每秒刷新）", "Background 60s refresh (switches to 1s live when opened)"))
                 Text(server.name)
                     .font(.system(size: 12.5, weight: .semibold))
                     .lineLimit(1)
@@ -1272,14 +1326,14 @@ private struct ServerCardView: View {
 
                     HStack(spacing: 8) {
                         if let diskPct = status.diskUsedPercent, let avail = status.diskAvail {
-                            Text("磁盘 \(diskPct)%（余 \(avail)）")
+                            Text(L10n.text("磁盘 \(diskPct)%（余 \(avail)）", "Disk \(diskPct)% (\(avail) free)"))
                                 .font(.system(size: 10).monospacedDigit())
                                 .foregroundStyle(diskPct >= 90 ? Color.orange : Color.secondary)
                         }
                         Spacer()
                         if let procs = status.userProcessCount {
                             HStack(spacing: 3) {
-                                Text("我的进程")
+                                Text(L10n.text("我的进程", "My Procs"))
                                     .foregroundStyle(.secondary)
                                 Text("\(procs)")
                                     .fontWeight(.semibold)
@@ -1290,7 +1344,7 @@ private struct ServerCardView: View {
                     }
                 }
             } else {
-                Text(status?.error ?? "正在连接…")
+                Text(status?.error ?? L10n.text("正在连接…", "Connecting…"))
                     .font(.system(size: 11))
                     .foregroundStyle(.secondary)
                     .lineLimit(2)
@@ -1309,7 +1363,7 @@ private struct ServerCardView: View {
         guard let status, status.isOnline else { return nil }
         var parts: [String] = []
         if let cores = status.cores {
-            parts.append("\(cores) 核")
+            parts.append(L10n.text("\(cores) 核", "\(cores) Cores"))
         }
         if let gpuSummary = status.gpuHeaderSummary {
             parts.append(gpuSummary)
@@ -1470,7 +1524,10 @@ private struct ServerCardView: View {
             .lineLimit(1)
             .frame(width: 98, alignment: .trailing)
         }
-        .help("实际已用内存：\(status.memUsedGB) / \(status.memTotalGB) GB（\(Int(pct.rounded()))%）")
+        .help(L10n.text(
+            "实际已用内存：\(status.memUsedGB) / \(status.memTotalGB) GB（\(Int(pct.rounded()))%）",
+            "Memory Used: \(status.memUsedGB) / \(status.memTotalGB) GB (\(Int(pct.rounded()))%)"
+        ))
     }
 
     private func meterColor(percent: Double, base: Color) -> Color {
@@ -1482,10 +1539,16 @@ private struct ServerCardView: View {
     private func cpuTooltip(status: ServerStatusSnapshot) -> String {
         var parts: [String] = []
         if let u = status.cpuUserPercent, let s = status.cpuSysPercent {
-            parts.append(String(format: "用户态 %.1f%% · 内核态 %.1f%%", u, s))
+            parts.append(L10n.text(
+                String(format: "用户态 %.1f%% · 内核态 %.1f%%", u, s),
+                String(format: "User %.1f%% · System %.1f%%", u, s)
+            ))
         }
         if let l1 = status.load1, let l5 = status.load5, let l15 = status.load15 {
-            parts.append(String(format: "负载 %.2f / %.2f / %.2f", l1, l5, l15))
+            parts.append(L10n.text(
+                String(format: "负载 %.2f / %.2f / %.2f", l1, l5, l15),
+                String(format: "Load %.2f / %.2f / %.2f", l1, l5, l15)
+            ))
         }
         return parts.joined(separator: "\n")
     }
@@ -1496,7 +1559,10 @@ private struct ServerCardView: View {
 
     private func singleGPUTooltip(gpu: GPUDeviceSnapshot) -> String {
         let tempPart = gpu.temperatureC.map { " · \($0)°C" } ?? ""
-        return "GPU #\(gpu.index) (\(gpu.shortName)): 算力 \(Int(gpu.utilizationPercent.rounded()))% · 显存 \(gpu.memoryUsedGBText)/\(gpu.memoryTotalGBText) GB\(tempPart)"
+        return L10n.text(
+            "GPU #\(gpu.index) (\(gpu.shortName)): 算力 \(Int(gpu.utilizationPercent.rounded()))% · 显存 \(gpu.memoryUsedGBText)/\(gpu.memoryTotalGBText) GB\(tempPart)",
+            "GPU #\(gpu.index) (\(gpu.shortName)): Util \(Int(gpu.utilizationPercent.rounded()))% · VRAM \(gpu.memoryUsedGBText)/\(gpu.memoryTotalGBText) GB\(tempPart)"
+        )
     }
 }
 
@@ -1581,8 +1647,9 @@ private struct BadgePill: View {
 
 private func relativeTime(from date: Date, now: Date) -> String {
     let sec = max(0, Int(now.timeIntervalSince(date)))
-    if sec < 60 { return "刚刚" }
+    if sec < 60 { return L10n.text("刚刚", "Just now") }
     let min = sec / 60
-    if min < 60 { return "\(min) 分钟前" }
-    return "\(min / 60) 小时前"
+    if min < 60 { return L10n.text("\(min) 分钟前", "\(min)m ago") }
+    let hr = min / 60
+    return L10n.text("\(hr) 小时前", "\(hr)h ago")
 }

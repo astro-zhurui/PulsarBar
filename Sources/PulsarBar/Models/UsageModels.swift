@@ -114,29 +114,29 @@ struct VPNStatusSnapshot: Equatable, Sendable {
     }
 
     var localizedStatusText: String {
-        guard isRunning else { return "未连接（后台未运行）" }
+        guard isRunning else { return L10n.text("未连接（后台未运行）", "Disconnected (daemon stopped)") }
         let lower = phase.lowercased()
         if lower == "restarting" || lower == "preparing" {
-            return "正在重启并重扫节点…"
+            return L10n.text("正在重启并重扫节点…", "Restarting & scanning nodes…")
         }
         if lower.hasPrefix("scanning") {
-            if lower.contains("japan") { return "正在扫描日本节点…" }
-            if lower.contains("usa") { return "正在扫描美国节点…" }
-            return "正在扫描可用节点…"
+            if lower.contains("japan") { return L10n.text("正在扫描日本节点…", "Scanning Japan nodes…") }
+            if lower.contains("usa") { return L10n.text("正在扫描美国节点…", "Scanning USA nodes…") }
+            return L10n.text("正在扫描可用节点…", "Scanning available nodes…")
         }
         if lower == "switching" {
-            return "正在切换最优节点…"
+            return L10n.text("正在切换最优节点…", "Switching to fastest node…")
         }
         if lower == "enabling system proxies" {
-            return "正在启用系统代理…"
+            return L10n.text("正在启用系统代理…", "Enabling system proxy…")
         }
         if lower == "stopped" {
-            return "已手动停止"
+            return L10n.text("已手动停止", "Stopped manually")
         }
         if lower == "idle" {
-            return "未连接（空闲）"
+            return L10n.text("未连接（空闲）", "Disconnected (idle)")
         }
-        return "状态：\(phase)"
+        return L10n.text("状态：\(phase)", "Status: \(phase)")
     }
 
     var effectiveLatencyMs: Int? {
@@ -326,9 +326,9 @@ enum MemoryPressureLevel: String, Equatable, Sendable {
 
     var localizedLabel: String {
         switch self {
-        case .normal: return "正常"
-        case .warning: return "偏高"
-        case .critical: return "紧张"
+        case .normal: return L10n.text("正常", "Normal")
+        case .warning: return L10n.text("偏高", "Warning")
+        case .critical: return L10n.text("紧张", "Critical")
         }
     }
 }

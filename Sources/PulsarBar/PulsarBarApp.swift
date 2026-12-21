@@ -23,6 +23,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
         let store = AppStore()
         self.store = store
+        store.onLanguageChanged = { [weak self] in
+            self?.settingsWindow?.title = L10n.text("PulsarBar 偏好设置", "PulsarBar Preferences")
+        }
         self.statusBarController = StatusBarController(store: store) { [weak self] in
             self?.openSettingsWindow()
         }
@@ -36,18 +39,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func openSettingsWindow() {
         guard let store else { return }
         if let existing = settingsWindow {
+            existing.title = L10n.text("PulsarBar 偏好设置", "PulsarBar Preferences")
             existing.makeKeyAndOrderFront(nil)
             NSApp.activate(ignoringOtherApps: true)
             return
         }
 
         let window = NSWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 600, height: 520),
+            contentRect: NSRect(x: 0, y: 0, width: 600, height: 540),
             styleMask: [.titled, .closable, .miniaturizable],
             backing: .buffered,
             defer: false
         )
-        window.title = "PulsarBar 偏好设置"
+        window.title = L10n.text("PulsarBar 偏好设置", "PulsarBar Preferences")
         window.isReleasedWhenClosed = false
         window.center()
         window.contentViewController = NSHostingController(rootView: SettingsView(store: store))

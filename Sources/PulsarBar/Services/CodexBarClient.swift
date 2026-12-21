@@ -173,15 +173,18 @@ enum CodexBarClient {
             "503",
             "504",
             "查询超时",
+            "query timed out",
         ]
         return transientTokens.contains { lower.contains($0) }
     }
 
     static func fetch(provider: ProviderItemConfig) async -> ProviderUsageSnapshot {
         let first = await fetchOnce(provider: provider)
+        let isOuterTimeout = (first.error?.contains("查询超时") ?? false)
+            || (first.error?.lowercased().contains("query timed out") ?? false)
         guard !first.hasData,
               isTransientNetworkError(first.error),
-              !(first.error?.contains("查询超时") ?? false)
+              !isOuterTimeout
         else {
             return first
         }
@@ -194,7 +197,11 @@ enum CodexBarClient {
     private static func fetchOnce(provider: ProviderItemConfig) async -> ProviderUsageSnapshot {
         let now = Date()
         guard let cliURL = resolveCLIURL() else {
-            return errorSnapshot(providerId: provider.id, message: "未找到内置 CodexBarCLI 引擎", now: now)
+            return errorSnapshot(
+                providerId: provider.id,
+                message: L10n.text("未找到内置 CodexBarCLI 引擎", "Bundled CodexBarCLI engine not found"),
+                now: now
+            )
         }
 
         var args = ["usage", "--provider", provider.id, "--json"]
@@ -210,27 +217,37 @@ enum CodexBarClient {
         )
 
         if result.timedOut {
-            return errorSnapshot(providerId: provider.id, message: "查询超时（35s）", now: now)
+            return errorSnapshot(providerId: provider.id, message: L10n.text("查询超时（35s）", "Query timed out (35s)"), now: now)
         }
 
         guard let jsonData = extractJSONPayload(from: result.stdout) else {
             let errText = String(data: result.stderr, encoding: .utf8)?
                 .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-            let msg = errText.isEmpty ? "返回数据无效 (exit \(result.exitCode))" : String(errText.prefix(160))
+            let msg = errText.isEmpty
+                ? L10n.text("返回数据无效 (exit \(result.exitCode))", "Invalid output (exit \(result.exitCode))")
+                : String(errText.prefix(160))
             return errorSnapshot(providerId: provider.id, message: msg, now: now)
         }
 
         do {
             let decoded = try JSONDecoder().decode([CLIUsageEntry].self, from: jsonData)
             guard let entry = decoded.first(where: { $0.provider.lowercased() == provider.id.lowercased() }) ?? decoded.first else {
-                return errorSnapshot(providerId: provider.id, message: "未返回 \(provider.id) 数据", now: now)
+                return errorSnapshot(
+                    providerId: provider.id,
+                    message: L10n.text("未返回 \(provider.id) 数据", "No usage data returned for \(provider.id)"),
+                    now: now
+                )
             }
             if let errObj = entry.error, let msg = errObj.message, !msg.isEmpty {
                 return errorSnapshot(providerId: provider.id, message: msg, now: now)
             }
             return mapEntry(entry, providerId: provider.id, now: now)
         } catch {
-            return errorSnapshot(providerId: provider.id, message: "JSON 解析失败：\(error.localizedDescription)", now: now)
+            return errorSnapshot(
+                providerId: provider.id,
+                message: L10n.text("JSON 解析失败：\(error.localizedDescription)", "JSON parse error: \(error.localizedDescription)"),
+                now: now
+            )
         }
     }
 
