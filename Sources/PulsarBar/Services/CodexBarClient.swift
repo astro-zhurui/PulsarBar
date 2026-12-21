@@ -125,22 +125,75 @@ enum CodexBarClient {
         return nil
     }
 
-    static func buildSubprocessEnvironment() -> [String: String] {
-        var env = ProcessInfo.processInfo.environment
-        let home = FileManager.default.homeDirectoryForCurrentUser.path
-        env["HOME"] = home
-        let extraPaths = [
+    static func extraSearchPaths() -> [String] {
+        let fm = FileManager.default
+        let home = fm.homeDirectoryForCurrentUser.path
+        var paths = [
             "\(home)/.local/bin",
             "\(home)/.gemini/antigravity/bin",
             "\(home)/Library/Application Support/Antigravity/bin",
             "/opt/homebrew/bin",
             "/opt/homebrew/sbin",
             "/usr/local/bin",
+        ]
+
+        let optionalToolBins = [
+            "\(home)/.volta/bin",
+            "\(home)/.bun/bin",
+            "\(home)/.npm-global/bin",
+            "\(home)/.pnpm",
+            "\(home)/Library/pnpm",
+            "\(home)/.mise/shims",
+            "\(home)/.asdf/shims",
+        ]
+        for dir in optionalToolBins where fm.fileExists(atPath: dir) {
+            paths.append(dir)
+        }
+
+        if let nvmBin = newestVersionBin(in: "\(home)/.nvm/versions/node", suffix: "bin") {
+            paths.append(nvmBin)
+        }
+        for fnmRoot in [
+            "\(home)/Library/Application Support/fnm/node-versions",
+            "\(home)/.local/share/fnm/node-versions",
+        ] {
+            if let fnmBin = newestVersionBin(in: fnmRoot, suffix: "installation/bin") {
+                paths.append(fnmBin)
+                break
+            }
+        }
+
+        paths += [
             "/usr/bin",
             "/bin",
             "/usr/sbin",
             "/sbin",
         ]
+        return paths
+    }
+
+    private static func newestVersionBin(in root: String, suffix: String) -> String? {
+        let fm = FileManager.default
+        guard let entries = try? fm.contentsOfDirectory(atPath: root), !entries.isEmpty else {
+            return nil
+        }
+        let sorted = entries.sorted { a, b in
+            a.compare(b, options: .numeric) == .orderedDescending
+        }
+        for entry in sorted {
+            let candidate = "\(root)/\(entry)/\(suffix)"
+            if fm.fileExists(atPath: candidate) {
+                return candidate
+            }
+        }
+        return nil
+    }
+
+    static func buildSubprocessEnvironment() -> [String: String] {
+        var env = ProcessInfo.processInfo.environment
+        let home = FileManager.default.homeDirectoryForCurrentUser.path
+        env["HOME"] = home
+        let extraPaths = extraSearchPaths()
         let existing = (env["PATH"] ?? "").split(separator: ":").map(String.init)
         var merged: [String] = []
         for p in extraPaths + existing where !p.isEmpty && !merged.contains(p) {

@@ -251,6 +251,17 @@ struct PulsarBarConfig: Codable, Equatable, Sendable {
         servers: []
     )
 
+    /// Builds a clean initial config tailored to the AI tools actually installed on this Mac.
+    static func initialDetected() -> PulsarBarConfig {
+        let detected = ProviderAutoDetector.detectInstalled()
+        var cfg = PulsarBarConfig.default
+        cfg.providers = detected
+        if !detected.isEmpty {
+            cfg.mergedFormat = detected.map { "{\($0.id)}" }.joined(separator: "  ")
+        }
+        return cfg
+    }
+
     /// Personal VPN and SSH server modules stay completely invisible unless configured locally.
     var hasExtraModulesConfigured: Bool {
         vpn.enabled
@@ -331,6 +342,135 @@ struct PulsarBarConfig: Codable, Equatable, Sendable {
     }
 }
 
+enum ProviderAutoDetector {
+    /// Fast, zero-network, zero-permission scan for locally installed & configured AI coding agents.
+    static func detectInstalled() -> [ProviderItemConfig] {
+        let fm = FileManager.default
+        let home = fm.homeDirectoryForCurrentUser.path
+        let searchDirs = CodexBarClient.extraSearchPaths()
+
+        func exists(_ path: String) -> Bool {
+            fm.fileExists(atPath: path)
+        }
+
+        func hasExecutable(_ name: String) -> Bool {
+            searchDirs.contains { fm.isExecutableFile(atPath: "\($0)/\(name)") }
+        }
+
+        var found: [ProviderItemConfig] = []
+
+        // 1. Antigravity
+        if exists("/Applications/Antigravity.app")
+            || exists("\(home)/Applications/Antigravity.app")
+            || exists("\(home)/.gemini/antigravity")
+        {
+            found.append(ProviderItemConfig(
+                id: "antigravity",
+                name: "Antigravity",
+                enabled: true,
+                showInMenuBar: found.count < 3,
+                icon: "antigravity",
+                format: "{gemini_5h}% {gemini_w}%",
+                mergedSegment: "A:{gemini_5h}%/{gemini_w}%"
+            ))
+        }
+
+        // 2. Codex (OpenAI)
+        if exists("\(home)/.codex/auth.json")
+            || (exists("\(home)/.codex") && hasExecutable("codex"))
+        {
+            found.append(ProviderItemConfig(
+                id: "codex",
+                name: "Codex",
+                enabled: true,
+                showInMenuBar: found.count < 3,
+                icon: "codex",
+                format: "{session}% {session_reset}",
+                mergedSegment: "C:{session}%"
+            ))
+        }
+
+        // 3. Claude (Claude Code / Claude Desktop)
+        if exists("\(home)/.claude/.credentials.json")
+            || (exists("\(home)/.claude") && hasExecutable("claude"))
+            || exists("/Applications/Claude.app")
+            || exists("\(home)/Applications/Claude.app")
+        {
+            found.append(ProviderItemConfig(
+                id: "claude",
+                name: "Claude",
+                enabled: true,
+                showInMenuBar: found.count < 3,
+                icon: "claude",
+                format: "{session}% {weekly}%",
+                mergedSegment: "Cl:{session}%"
+            ))
+        }
+
+        // 4. Cursor
+        if (exists("/Applications/Cursor.app") || exists("\(home)/Applications/Cursor.app"))
+            && exists("\(home)/Library/Application Support/Cursor")
+        {
+            found.append(ProviderItemConfig(
+                id: "cursor",
+                name: "Cursor",
+                enabled: true,
+                showInMenuBar: found.count < 3,
+                icon: "cursor",
+                format: "{weekly}%",
+                mergedSegment: "Cu:{weekly}%"
+            ))
+        }
+
+        // 5. Gemini CLI
+        if exists("\(home)/.gemini/oauth_creds.json")
+            || (exists("\(home)/.gemini/settings.json") && hasExecutable("gemini"))
+        {
+            found.append(ProviderItemConfig(
+                id: "gemini",
+                name: "Gemini",
+                enabled: true,
+                showInMenuBar: found.count < 3,
+                icon: "gemini",
+                format: "{session}% {weekly}%",
+                mergedSegment: "G:{session}%"
+            ))
+        }
+
+        // 6. Windsurf
+        if (exists("/Applications/Windsurf.app") || exists("\(home)/Applications/Windsurf.app"))
+            && exists("\(home)/Library/Application Support/Windsurf")
+        {
+            found.append(ProviderItemConfig(
+                id: "windsurf",
+                name: "Windsurf",
+                enabled: true,
+                showInMenuBar: found.count < 3,
+                icon: "windsurf",
+                format: "{primary}%",
+                mergedSegment: "W:{primary}%"
+            ))
+        }
+
+        // 7. Kiro
+        if (exists("/Applications/Kiro.app") || exists("\(home)/Applications/Kiro.app"))
+            && exists("\(home)/Library/Application Support/Kiro")
+        {
+            found.append(ProviderItemConfig(
+                id: "kiro",
+                name: "Kiro",
+                enabled: true,
+                showInMenuBar: found.count < 3,
+                icon: "kiro",
+                format: "{primary}%",
+                mergedSegment: "K:{primary}%"
+            ))
+        }
+
+        return found
+    }
+}
+
 enum ConfigStorage {
     static var configDirectory: URL {
         FileManager.default.homeDirectoryForCurrentUser
@@ -344,11 +484,12 @@ enum ConfigStorage {
     static func loadOrCreate() -> (config: PulsarBarConfig, error: String?) {
         let fm = FileManager.default
         if !fm.fileExists(atPath: configFileURL.path) {
+            let initial = PulsarBarConfig.initialDetected()
             do {
-                try save(.default)
-                return (.default, nil)
+                try save(initial)
+                return (initial, nil)
             } catch {
-                return (.default, L10n.text("无法创建配置文件：\(error.localizedDescription)", "Failed to create config file: \(error.localizedDescription)"))
+                return (initial, L10n.text("无法创建配置文件：\(error.localizedDescription)", "Failed to create config file: \(error.localizedDescription)"))
             }
         }
         return load()

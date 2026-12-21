@@ -50,13 +50,18 @@ struct PopoverView: View {
                 errorBanner(err)
             }
 
-            ForEach(store.config.providers.filter(\.enabled)) { provider in
-                ProviderCardView(
-                    provider: provider,
-                    snapshot: store.providerSnapshots[provider.id],
-                    config: store.config,
-                    now: store.now
-                )
+            let enabledProviders = store.config.providers.filter(\.enabled)
+            if enabledProviders.isEmpty {
+                emptyProvidersCard
+            } else {
+                ForEach(enabledProviders) { provider in
+                    ProviderCardView(
+                        provider: provider,
+                        snapshot: store.providerSnapshots[provider.id],
+                        config: store.config,
+                        now: store.now
+                    )
+                }
             }
 
             if store.config.vpn.enabled {
@@ -210,6 +215,59 @@ struct PopoverView: View {
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 7)
+    }
+
+    private var emptyProvidersCard: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 6) {
+                Image(systemName: "sparkles")
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(Color.accentColor)
+                Text(t("尚未启用 AI 提供商", "No AI Providers Enabled"))
+                    .font(.system(size: 12.5, weight: .semibold))
+            }
+
+            Text(t(
+                "点击自动扫描本机已安装的 AI 编程工具（Antigravity、Codex、Claude、Cursor、Gemini 等），或在偏好设置中手动添加。",
+                "Auto-detect locally installed AI coding tools (Antigravity, Codex, Claude, Cursor, Gemini, etc.), or add providers manually in Preferences."
+            ))
+            .font(.system(size: 11))
+            .foregroundStyle(.secondary)
+            .fixedSize(horizontal: false, vertical: true)
+
+            if let msg = store.autoDetectMessage, !msg.isEmpty {
+                Text(msg)
+                    .font(.system(size: 10.5))
+                    .foregroundStyle(.orange)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+
+            HStack(spacing: 8) {
+                Button {
+                    _ = store.autoDetectAndMergeProviders()
+                } label: {
+                    Label(t("自动扫描本机工具", "Auto-Detect Tools"), systemImage: "sparkle.magnifyingglass")
+                        .font(.system(size: 11, weight: .medium))
+                }
+                .buttonStyle(.borderedProminent)
+                .controlSize(.small)
+
+                Button(t("偏好设置", "Preferences")) {
+                    onOpenSettings()
+                }
+                .font(.system(size: 11))
+                .buttonStyle(.bordered)
+                .controlSize(.small)
+            }
+        }
+        .padding(11)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Color(nsColor: .controlBackgroundColor).opacity(0.75))
+        .overlay(
+            RoundedRectangle(cornerRadius: 10)
+                .strokeBorder(Color.primary.opacity(0.08), lineWidth: 1)
+        )
+        .clipShape(RoundedRectangle(cornerRadius: 10))
     }
 
     private func errorBanner(_ message: String) -> some View {

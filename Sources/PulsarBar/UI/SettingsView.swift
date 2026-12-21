@@ -10,6 +10,7 @@ struct SettingsView: View {
     @State private var newProviderName: String = "Claude"
     @State private var newServerHost: String = ""
     @State private var savedFlash: Bool = false
+    @State private var detectFeedback: String?
 
     private static let presetProviders: [(id: String, name: String, format: String)] = [
         ("antigravity", "Antigravity", "{gemini_5h}% {gemini_w}%"),
@@ -258,8 +259,39 @@ struct SettingsView: View {
                 Divider()
 
                 VStack(alignment: .leading, spacing: 8) {
-                    Text(t("添加 CodexBar 支持的 AI 提供商", "Add an AI Provider Supported by CodexBar"))
-                        .font(.subheadline.weight(.semibold))
+                    HStack {
+                        Text(t("添加 CodexBar 支持的 AI 提供商", "Add an AI Provider Supported by CodexBar"))
+                            .font(.subheadline.weight(.semibold))
+                        Spacer()
+                        Button {
+                            let detected = ProviderAutoDetector.detectInstalled()
+                            let existingIds = Set(draft.providers.map { $0.id.lowercased() })
+                            var added = 0
+                            for item in detected where !existingIds.contains(item.id.lowercased()) {
+                                var adjusted = item
+                                let shownCount = draft.providers.filter { $0.enabled && $0.showInMenuBar }.count
+                                adjusted.showInMenuBar = shownCount < 3
+                                draft.providers.append(adjusted)
+                                added += 1
+                            }
+                            if added > 0 {
+                                detectFeedback = t("已自动发现并添加 \(added) 个本机工具（点击下方保存生效）", "Detected and added \(added) local tool(s) (click Save & Apply)")
+                            } else if detected.isEmpty {
+                                detectFeedback = t("未检测到已安装的受支持工具，请手动添加", "No supported tools detected locally. Add one manually.")
+                            } else {
+                                detectFeedback = t("检测到的本机工具已全部在列表中", "All detected local tools are already listed")
+                            }
+                        } label: {
+                            Label(t("自动扫描本机工具", "Auto-Detect Installed"), systemImage: "sparkle.magnifyingglass")
+                                .font(.system(size: 11.5))
+                        }
+                        .controlSize(.small)
+                    }
+                    if let detectFeedback {
+                        Text(detectFeedback)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
                     HStack {
                         Menu(t("常用预设", "Presets")) {
                             ForEach(Self.presetProviders, id: \.id) { preset in

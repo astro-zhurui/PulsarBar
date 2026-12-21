@@ -21,6 +21,7 @@ final class AppStore: ObservableObject {
     @Published var remoteVPNActionErrors: [String: String] = [:]
     @Published var liveStreamingServerIds: Set<String> = []
     @Published var isSystemPopoverVisible = false
+    @Published var autoDetectMessage: String?
     @Published var now: Date = Date()
     @Published var launchAtLogin: Bool
 
@@ -217,7 +218,31 @@ final class AppStore: ObservableObject {
     }
 
     func resetDefaultConfig() {
-        saveConfig(.default, triggerRefresh: true)
+        saveConfig(.initialDetected(), triggerRefresh: true)
+    }
+
+    @discardableResult
+    func autoDetectAndMergeProviders() -> Int {
+        let detected = ProviderAutoDetector.detectInstalled()
+        var updated = config
+        let existingIds = Set(updated.providers.map { $0.id.lowercased() })
+        var addedCount = 0
+        for item in detected where !existingIds.contains(item.id.lowercased()) {
+            var adjusted = item
+            let shownCount = updated.providers.filter { $0.enabled && $0.showInMenuBar }.count
+            adjusted.showInMenuBar = shownCount < 3
+            updated.providers.append(adjusted)
+            addedCount += 1
+        }
+        if addedCount > 0 {
+            autoDetectMessage = nil
+            saveConfig(updated, triggerRefresh: true)
+        } else {
+            autoDetectMessage = detected.isEmpty
+                ? L10n.text("未检测到已安装的 AI 编程工具，可在偏好设置中手动添加。", "No installed AI coding tools detected locally. Add one manually in Preferences.")
+                : L10n.text("检测到的工具已全部在列表中。", "All detected tools are already configured.")
+        }
+        return addedCount
     }
 
     func toggleDisplayMode() {
