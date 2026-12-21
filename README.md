@@ -9,6 +9,14 @@
 </p>
 
 <p align="center">
+  <a href="https://github.com/astro-zhurui/PulsarBar/releases/latest"><img src="https://img.shields.io/github/v/release/astro-zhurui/PulsarBar?logo=github&label=release&color=2563eb" alt="Latest Release"></a>
+  <img src="https://img.shields.io/badge/macOS-14%2B-111827?logo=apple&logoColor=white" alt="macOS 14+">
+  <img src="https://img.shields.io/badge/Swift-6.0-F05138?logo=swift&logoColor=white" alt="Swift 6.0">
+  <img src="https://img.shields.io/badge/UI-English%20%C2%B7%20%E4%B8%AD%E6%96%87-0ea5e9" alt="UI: English · 中文">
+  <a href="LICENSE"><img src="https://img.shields.io/github/license/astro-zhurui/PulsarBar?color=22c55e" alt="License: MIT"></a>
+</p>
+
+<p align="center">
   <img src="Resources/screenshot-usage.png" width="46%" alt="PulsarBar AI Quotas">
   &nbsp;&nbsp;
   <img src="Resources/screenshot-system.png" width="46%" alt="PulsarBar Local Mac and Remote GPU Server Telemetry">
