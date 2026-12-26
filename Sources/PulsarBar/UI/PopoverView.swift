@@ -161,18 +161,16 @@ struct PopoverView: View {
             .fixedSize()
             .help(t("一键切换菜单栏视觉样式", "Switch menu bar layout style"))
 
-            Button(action: { store.refreshAll() }) {
-                if store.isRefreshingProviders || store.isRefreshingVPN || store.isRefreshingServers {
-                    ProgressView()
-                        .controlSize(.small)
-                        .frame(width: 14, height: 14)
-                } else {
-                    Image(systemName: "arrow.clockwise")
-                        .font(.system(size: 12, weight: .medium))
-                }
-            }
-            .buttonStyle(.plain)
-            .help(t("立即刷新全部状态", "Refresh all status now"))
+            RefreshIntervalButton(
+                intervalText: formatRefreshInterval(store.config.refreshIntervalSeconds),
+                isRefreshing: store.isRefreshingProviders || store.isRefreshingVPN || store.isRefreshingServers,
+                isLive: false,
+                helpText: t(
+                    "立即刷新全部状态（AI 额度每 \(formatRefreshIntervalLong(store.config.refreshIntervalSeconds, in: lang))自动刷新）",
+                    "Refresh all now (AI quotas auto-refresh every \(formatRefreshIntervalLong(store.config.refreshIntervalSeconds, in: lang)))"
+                ),
+                action: { store.refreshAll() }
+            )
 
             Button(action: onOpenSettings) {
                 Image(systemName: "gearshape")
@@ -186,35 +184,40 @@ struct PopoverView: View {
     }
 
     private var footerBar: some View {
-        HStack(spacing: 10) {
-            Button("config.json") {
-                store.openConfigInEditor()
+        VStack(spacing: 4) {
+            HStack(spacing: 10) {
+                Button("config.json") {
+                    store.openConfigInEditor()
+                }
+                .buttonStyle(.plain)
+                .font(.system(size: 11))
+                .foregroundStyle(.secondary)
+
+                Text("·")
+                    .foregroundStyle(.tertiary)
+
+                Button(t("设置", "Settings")) {
+                    onOpenSettings()
+                }
+                .buttonStyle(.plain)
+                .font(.system(size: 11))
+                .foregroundStyle(.secondary)
+
+                Spacer()
+
+                Button(t("退出", "Quit")) {
+                    NSApp.terminate(nil)
+                }
+                .buttonStyle(.plain)
+                .font(.system(size: 11))
+                .foregroundStyle(.secondary)
             }
-            .buttonStyle(.plain)
-            .font(.system(size: 11))
-            .foregroundStyle(.secondary)
 
-            Text("·")
-                .foregroundStyle(.tertiary)
-
-            Button(t("设置", "Settings")) {
-                onOpenSettings()
-            }
-            .buttonStyle(.plain)
-            .font(.system(size: 11))
-            .foregroundStyle(.secondary)
-
-            Spacer()
-
-            Button(t("退出", "Quit")) {
-                NSApp.terminate(nil)
-            }
-            .buttonStyle(.plain)
-            .font(.system(size: 11))
-            .foregroundStyle(.secondary)
+            PopoverCopyrightBar(lang: lang)
         }
         .padding(.horizontal, 12)
-        .padding(.vertical, 7)
+        .padding(.top, 7)
+        .padding(.bottom, 8)
     }
 
     private var emptyProvidersCard: some View {
@@ -360,24 +363,17 @@ struct SystemPopoverView: View {
     }
 
     private var headerBar: some View {
-        HStack(spacing: 7) {
+        let liveInterval = store.isSystemPopoverVisible ? 1 : store.config.localSystem.refreshIntervalSeconds
+        let localBgText = formatRefreshIntervalLong(store.config.localSystem.refreshIntervalSeconds, in: lang)
+        let serverBgText = formatRefreshIntervalLong(store.config.serverRefreshIntervalSeconds, in: lang)
+
+        return HStack(spacing: 7) {
             Image(nsImage: NSApp.applicationIconImage)
                 .resizable()
                 .interpolation(.high)
                 .frame(width: 18, height: 18)
             Text(t("PulsarBar · 系统", "PulsarBar · System"))
                 .font(.system(size: 13, weight: .semibold))
-
-            if store.isSystemPopoverVisible {
-                Text("1s")
-                    .font(.system(size: 9.5, weight: .semibold, design: .monospaced))
-                    .padding(.horizontal, 5)
-                    .padding(.vertical, 1)
-                    .background(Color.cyan.opacity(0.16))
-                    .foregroundStyle(.cyan)
-                    .clipShape(Capsule())
-                    .help(t("面板展开中：本机与服务器每秒实时刷新", "Popover open: 1-second live telemetry"))
-            }
 
             Spacer()
 
@@ -406,18 +402,16 @@ struct SystemPopoverView: View {
             .fixedSize()
             .help(t("一键切换系统监控菜单栏显示样式", "Switch system menu bar style"))
 
-            Button(action: { store.refreshSystemAll() }) {
-                if store.isRefreshingServers {
-                    ProgressView()
-                        .controlSize(.small)
-                        .frame(width: 14, height: 14)
-                } else {
-                    Image(systemName: "arrow.clockwise")
-                        .font(.system(size: 12, weight: .medium))
-                }
-            }
-            .buttonStyle(.plain)
-            .help(t("立即刷新本机与服务器状态", "Refresh Mac and servers now"))
+            RefreshIntervalButton(
+                intervalText: formatRefreshInterval(liveInterval),
+                isRefreshing: store.isRefreshingServers,
+                isLive: store.isSystemPopoverVisible,
+                helpText: t(
+                    "立即刷新本机与服务器（展开时每秒实时刷新，收起后本机每 \(localBgText)、服务器每 \(serverBgText)后台刷新）",
+                    "Refresh Mac and servers (1s live while open, background \(localBgText) local and \(serverBgText) server)"
+                ),
+                action: { store.refreshSystemAll() }
+            )
 
             Button(action: onOpenSettings) {
                 Image(systemName: "gearshape")
@@ -431,45 +425,50 @@ struct SystemPopoverView: View {
     }
 
     private var footerBar: some View {
-        HStack(spacing: 10) {
-            Button(t("活动监视器", "Activity Monitor")) {
-                store.openActivityMonitor()
+        VStack(spacing: 4) {
+            HStack(spacing: 10) {
+                Button(t("活动监视器", "Activity Monitor")) {
+                    store.openActivityMonitor()
+                }
+                .buttonStyle(.plain)
+                .font(.system(size: 11))
+                .foregroundStyle(.secondary)
+
+                Text("·")
+                    .foregroundStyle(.tertiary)
+
+                Button("config.json") {
+                    store.openConfigInEditor()
+                }
+                .buttonStyle(.plain)
+                .font(.system(size: 11))
+                .foregroundStyle(.secondary)
+
+                Text("·")
+                    .foregroundStyle(.tertiary)
+
+                Button(t("设置", "Settings")) {
+                    onOpenSettings()
+                }
+                .buttonStyle(.plain)
+                .font(.system(size: 11))
+                .foregroundStyle(.secondary)
+
+                Spacer()
+
+                Button(t("退出", "Quit")) {
+                    NSApp.terminate(nil)
+                }
+                .buttonStyle(.plain)
+                .font(.system(size: 11))
+                .foregroundStyle(.secondary)
             }
-            .buttonStyle(.plain)
-            .font(.system(size: 11))
-            .foregroundStyle(.secondary)
 
-            Text("·")
-                .foregroundStyle(.tertiary)
-
-            Button("config.json") {
-                store.openConfigInEditor()
-            }
-            .buttonStyle(.plain)
-            .font(.system(size: 11))
-            .foregroundStyle(.secondary)
-
-            Text("·")
-                .foregroundStyle(.tertiary)
-
-            Button(t("设置", "Settings")) {
-                onOpenSettings()
-            }
-            .buttonStyle(.plain)
-            .font(.system(size: 11))
-            .foregroundStyle(.secondary)
-
-            Spacer()
-
-            Button(t("退出", "Quit")) {
-                NSApp.terminate(nil)
-            }
-            .buttonStyle(.plain)
-            .font(.system(size: 11))
-            .foregroundStyle(.secondary)
+            PopoverCopyrightBar(lang: lang)
         }
         .padding(.horizontal, 12)
-        .padding(.vertical, 7)
+        .padding(.top, 7)
+        .padding(.bottom, 8)
     }
 }
 
@@ -1701,6 +1700,158 @@ private struct BadgePill: View {
         .clipShape(Capsule())
         .fixedSize(horizontal: true, vertical: false)
     }
+}
+
+private struct PopoverCopyrightBar: View {
+    let lang: ResolvedLanguage
+
+    private static let appVersion: String = {
+        (Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String) ?? "1.2.0"
+    }()
+
+    private static let homepageURL = URL(string: "https://astro-zhurui.github.io")!
+    private static let repoURL = URL(string: "https://github.com/astro-zhurui/PulsarBar")!
+
+    var body: some View {
+        HStack(spacing: 4) {
+            Text("PulsarBar v\(Self.appVersion)")
+                .font(.system(size: 9.5, weight: .regular).monospacedDigit())
+                .foregroundStyle(Color.primary.opacity(0.45))
+
+            Spacer()
+
+            HoverLinkText(
+                title: "© 2026 Rui Zhu",
+                helpText: L10n.text("访问作者主页 (astro-zhurui.github.io)", "Visit author homepage (astro-zhurui.github.io)", in: lang)
+            ) {
+                NSWorkspace.shared.open(Self.homepageURL)
+            }
+
+            Text("·")
+                .font(.system(size: 9.5))
+                .foregroundStyle(Color.primary.opacity(0.30))
+
+            HoverLinkText(
+                title: "GitHub",
+                helpText: L10n.text("打开 PulsarBar 开源仓库", "Open PulsarBar on GitHub", in: lang)
+            ) {
+                NSWorkspace.shared.open(Self.repoURL)
+            }
+        }
+        .padding(.top, 1)
+    }
+}
+
+private struct HoverLinkText: View {
+    let title: String
+    let helpText: String
+    let action: () -> Void
+
+    @State private var isHovering = false
+
+    var body: some View {
+        Button(action: action) {
+            Text(title)
+                .font(.system(size: 9.5, weight: .regular))
+                .foregroundStyle(isHovering ? Color.primary.opacity(0.85) : Color.primary.opacity(0.48))
+                .underline(isHovering, color: Color.primary.opacity(0.45))
+        }
+        .buttonStyle(.plain)
+        .onHover { hovering in
+            if hovering && !isHovering {
+                isHovering = true
+                NSCursor.pointingHand.push()
+            } else if !hovering && isHovering {
+                isHovering = false
+                NSCursor.pop()
+            }
+        }
+        .onDisappear {
+            if isHovering {
+                isHovering = false
+                NSCursor.pop()
+            }
+        }
+        .help(helpText)
+    }
+}
+
+private struct RefreshIntervalButton: View {
+    let intervalText: String
+    let isRefreshing: Bool
+    let isLive: Bool
+    let helpText: String
+    let action: () -> Void
+
+    @State private var isHovering = false
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 3.5) {
+                if isRefreshing {
+                    ProgressView()
+                        .controlSize(.small)
+                        .scaleEffect(0.62)
+                        .frame(width: 11, height: 11)
+                } else {
+                    Image(systemName: "arrow.clockwise")
+                        .font(.system(size: 10.5, weight: .semibold))
+                        .foregroundStyle(.primary)
+                }
+
+                HStack(spacing: 3) {
+                    if isLive {
+                        Circle()
+                            .fill(Color.green)
+                            .frame(width: 5, height: 5)
+                    }
+                    Text(intervalText)
+                        .font(.system(size: 10, weight: .semibold, design: .monospaced).monospacedDigit())
+                        .foregroundStyle(isLive ? .primary : .secondary)
+                }
+            }
+            .padding(.horizontal, 6.5)
+            .padding(.vertical, 2.5)
+            .background(
+                Capsule()
+                    .fill(isHovering ? Color.primary.opacity(0.14) : Color.primary.opacity(0.08))
+            )
+            .overlay(
+                Capsule()
+                    .strokeBorder(
+                        isLive ? Color.green.opacity(0.35) : Color.primary.opacity(0.10),
+                        lineWidth: 0.75
+                    )
+            )
+        }
+        .buttonStyle(.plain)
+        .fixedSize()
+        .onHover { isHovering = $0 }
+        .help(helpText)
+    }
+}
+
+private func formatRefreshInterval(_ seconds: Int) -> String {
+    let clamped = max(1, seconds)
+    if clamped < 60 {
+        return "\(clamped)s"
+    }
+    let minutes = clamped / 60
+    let rem = clamped % 60
+    return rem == 0 ? "\(minutes)m" : "\(minutes)m\(rem)s"
+}
+
+private func formatRefreshIntervalLong(_ seconds: Int, in lang: ResolvedLanguage) -> String {
+    let clamped = max(1, seconds)
+    if clamped < 60 {
+        return L10n.text("\(clamped) 秒", "\(clamped)s", in: lang)
+    }
+    let minutes = clamped / 60
+    let rem = clamped % 60
+    if rem == 0 {
+        return L10n.text("\(minutes) 分钟", "\(minutes)m", in: lang)
+    }
+    return L10n.text("\(minutes) 分 \(rem) 秒", "\(minutes)m\(rem)s", in: lang)
 }
 
 private func relativeTime(from date: Date, now: Date) -> String {

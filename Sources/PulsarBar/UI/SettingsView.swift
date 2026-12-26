@@ -64,6 +64,17 @@ struct SettingsView: View {
                     Label(t("已保存并实时生效", "Saved and applied"), systemImage: "checkmark.circle.fill")
                         .font(.system(size: 11.5))
                         .foregroundStyle(.green)
+                } else {
+                    let version = (Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String) ?? "1.2.0"
+                    HStack(spacing: 5) {
+                        Text("PulsarBar v\(version)")
+                            .monospacedDigit()
+                        Text("·")
+                            .foregroundStyle(.tertiary)
+                        Text("© 2026 Rui Zhu (MIT)")
+                    }
+                    .font(.system(size: 10.5))
+                    .foregroundStyle(.secondary)
                 }
                 Spacer()
                 Button(t("放弃更改", "Discard")) {
